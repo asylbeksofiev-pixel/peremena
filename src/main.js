@@ -19,7 +19,7 @@ const cam = { pos: V(0, 9, 26), look: V(0, 2, 0), fov: 45, intro: 0 };
 class View {
   constructor(s) {
     this.s = s; const m = (this.mode = s.mode), W = VIEWS[m.id], scene = (this.scene = new THREE.Scene()), ph = s.world(); this.actors = new Map(); this.dolls = [];
-    eng.mood(scene, W.mood); this.look = { exp: eng.exp, vig: eng.vig, tint: eng.tint, span: eng.span, at: eng.shadowAt }; this.fx = new Fx(scene, ph, eng);
+    this.mood = typeof W.mood === 'function' ? W.mood(s.phase.seed) : W.mood; eng.mood(scene, this.mood); this.look = { exp: eng.exp, vig: eng.vig, tint: eng.tint, span: eng.span, at: eng.shadowAt }; this.fx = new Fx(scene, ph, eng);
     this.ctx = { big: ui.big, motor, back: (yaw, pitch, want, dt, i = 0) => back(ph, eyes[i], { yaw: yaw + Math.PI + (performance.now() - look[i].moved < 1500 ? look[i].yaw : (look[i].yaw *= 0.9)), pitch }, want, dt, cam.snap || eyes[i].fresh), at: B, scene, eng, fx: this.fx, ph, s, mode: m, seed: s.phase.seed, objs: s.objs, podium: s.phase.podium, play, cam, actors: this.actors, info: (id) => s.players.get(id), color: (id) => COLORS[s.players.get(id)?.c ?? 0], colors: COLORS, idx: (id) => s.phase.ids.indexOf(id), mine: (id) => s.players.get(id)?.conn === s.me };
     this.fog = [scene.fog.near, scene.fog.far]; this.v = W.build(this.ctx); for (const p of s.players.values()) this.actor(p); cam.intro = s.phase.phase === 'intro' ? 1 : 0; cam.snap = true; for (const e of eyes) e.fresh = true; tempo(m.id === 'hub' ? 92 : 122);
   }
@@ -119,7 +119,7 @@ export const api = {
   get s() { return S; }, eng: () => eng, get view() { return view; }, portrait: (l, cb) => port.get(l, cb),
   open(kind, code) { const old = S; S = null; old?.close(); view?.dispose(); view = null; S = new Session(kind, handlers(), { code }); S.begin(); },
   leave(msg) { startDemo(); ui.home(api, msg); },
-  stage(on) { if (on && !pick) { eng.split(false); document.body.classList.remove('split'); pick = stage(eng); } if (!on && pick) { const p = pick; pick = null; p.av?.dispose(); dispose(p.scene); if (view) { eng.mood(view.scene, VIEWS[view.mode.id].mood); cam.snap = true; } } return pick; },
+  stage(on) { if (on && !pick) { eng.split(false); document.body.classList.remove('split'); pick = stage(eng); } if (!on && pick) { const p = pick; pick = null; p.av?.dispose(); dispose(p.scene); if (view) { eng.mood(view.scene, view.mood); cam.snap = true; } } return pick; },
   dance() { S?.cmd({ t: 'dance', slot: 0 }); },
 };
 

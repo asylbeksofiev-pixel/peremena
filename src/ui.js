@@ -188,10 +188,12 @@ export function tick(api, dt) {
   const cd = api.view?.me?.[0]?.[1]?.cd ?? 0; HU.touch.style.setProperty('--cd', Math.min(1, cd / (mode.cool ?? 1.1)));
 }
 /** гонки: место, круг и карта трассы */
+/** карта трассы в углу: масштаб сам под размер трассы */
+const MAP = (() => { const xs = TRACK.map((p) => p.x), zs = TRACK.map((p) => p.z), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, h = Math.max(...zs) - z0, k = Math.min(270 / w, 230 / h); return [x0, z0, k, 150 - (w * k) / 2, 130 - (h * k) / 2]; })();
 function race(s, m, g) {
   const lp = g.lp; if (!lp) return; const way = (i) => (lp[i][2] ? 1e6 - lp[i][2] : lp[i][0] * TRACK.length + lp[i][1]), mine = [...s.players.values()].filter((p) => p.conn === s.me && m.ids.includes(p.id));
   HU.place = mine.map((p) => { const i = m.ids.indexOf(p.id), at = lp.filter((_, k) => way(k) > way(i)).length + 1; return `${mine.length > 1 ? p.look.name + ': ' : ''}${at} место, ${lp[i][2] ? 'финиш' : `круг ${Math.max(1, lp[i][0])} из ${LAPS}`}`; }).join('   ·   ');
-  const c = HU.map, q = c.getContext('2d'), X = (x) => 150 + x * 1.82, Y = (z) => 14 + (z + 14) * 2.1; q.clearRect(0, 0, 300, 260); q.lineJoin = 'round'; q.beginPath(); for (let i = 0; i < TRACK.length; i += 4) q.lineTo(X(TRACK[i].x), Y(TRACK[i].z)); q.closePath(); q.strokeStyle = 'rgba(12,22,18,.75)'; q.lineWidth = 19; q.stroke(); q.strokeStyle = '#f5f2e6'; q.lineWidth = 11; q.stroke(); q.fillStyle = '#d0342c'; q.fillRect(X(TRACK[0].x) - 3, Y(TRACK[0].z) - 9, 6, 18);
+  const c = HU.map, q = c.getContext('2d'), X = (x) => (x - MAP[0]) * MAP[2] + MAP[3], Y = (z) => (z - MAP[1]) * MAP[2] + MAP[4]; q.clearRect(0, 0, 300, 260); q.lineJoin = 'round'; q.beginPath(); for (let i = 0; i < TRACK.length; i += 4) q.lineTo(X(TRACK[i].x), Y(TRACK[i].z)); q.closePath(); q.strokeStyle = 'rgba(12,22,18,.75)'; q.lineWidth = 19; q.stroke(); q.strokeStyle = '#f5f2e6'; q.lineWidth = 11; q.stroke(); q.fillStyle = '#d0342c'; q.fillRect(X(TRACK[0].x) - 3, Y(TRACK[0].z) - 9, 6, 18);
   for (const own of [false, true]) for (const p of s.players.values()) { const st = A.view?.actors.get(p.id)?.st; if (!st || (p.conn === s.me) !== own || !m.ids.includes(p.id)) continue; q.beginPath(); q.arc(X(st.x), Y(st.z), own ? 11 : 7, 0, 7); q.fillStyle = COLORS[p.c]; q.fill(); q.lineWidth = own ? 4 : 2; q.strokeStyle = own ? '#fff' : '#17241f'; q.stroke(); }
 }
 /** подошёл к доске: сразу видно, что за игра и сколько ещё стоять */
