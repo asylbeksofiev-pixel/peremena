@@ -50,7 +50,9 @@ export function drive(ph, p, inp, dt) {
   if (th > 0.05) f += (p.dash > 0 ? 28 : 13) * th * clamp(1.15 - f / max, -1, 1) * dt;
   else if (th < -0.05) f += (f > 0.5 ? -24 : -9 * clamp(1 + f / 5, 0, 1)) * dt; else f -= clamp(f, -4 * dt, 4 * dt);
   const grip = Math.abs(inp.x) > 0.6 && f > 10 ? 18 : 28; p.slip = r; r -= clamp(r, -grip * dt, grip * dt);
-  const turn = -inp.x * 2.75 * clamp(f / 4.5, -1, 1) * (1 - clamp((f - 10) / 40, 0, 0.25));
+  // упёрся в стену, давит газ и руль: карт сам чуть отъезжает и поворачивает куда просят
+  p.jam = th > 0.05 && Math.abs(inp.x) > 0.2 && Math.abs(f) < 1.2 && !(p.free > 0) ? (p.jam ?? 0) + dt : 0; if (p.jam > 0.18) { p.jam = 0; p.free = 0.4; } if (p.free > 0) { p.free -= dt; f = -3; }
+  const turn = -inp.x * 2.75 * (p.free > 0 ? 0.85 : clamp((inp.z > 0.1 ? f : Math.abs(f)) / 4.5, -1, 1)) * (1 - clamp((f - 10) / 40, 0, 0.25));
   p.b.setAngvel({ x: 0, y: w + (turn - w) * Math.min(1, 9 * dt), z: 0 }, true);
   p.b.setLinvel({ x: fx * f + fz * r, y: v.y, z: fz * f - fx * r }, true); p.on = true;
 }

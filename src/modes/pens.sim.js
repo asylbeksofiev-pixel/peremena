@@ -1,13 +1,13 @@
 import { clamp, wrap } from '../sim/phys.js';
-export const W = 27, D = 17, STEP = 0.16, FAT = 0.3; // лист тетради, шаг линии, толщина касания
+export const W = 34, D = 21.5, STEP = 0.16, FAT = 0.3; // лист тетради, шаг линии, толщина касания
 export default {
   id: 'pens', doze: 0.1, name: 'Змейка в тетради', rule: 'Веди линию и не врежься. Последний побеждает.',
   how: ['Ручка едет сама, ты только поворачиваешь.', 'Нельзя касаться линий, даже своей, и края листа.', 'Прыжок переносит через линию, он заряжается 3 секунды.'], rounds: 3, act: 'Прыжок', time: 80, flat: true, raw: true, solo: true, cool: 3.2, steer: 'поворот',
-  cam: { pos: [0, 19.5, 9.5], look: [0, 0, 0.8], fov: 46 },
+  cam: { pos: [0, 24.6, 12], look: [0, 0, 1], fov: 46 },
   arena() {},
   start(g) {
     g.st.tr = []; g.st.grid = new Map(); g.st.out = [];
-    g.ps.forEach((p, i) => { const a = (i / g.ps.length) * Math.PI * 2 + 0.3, x = Math.cos(a) * 9, z = Math.sin(a) * 5.4; Object.assign(p, { x, y: 0, z, vx: 0, vy: 0, vz: 0, on: true, yaw: Math.atan2(Math.cos(a + 2) * 4.5 - x, Math.sin(a + 2) * 2.7 - z), dist: 0, up: 0, cd: 0, gap: 2 + g.rnd() * 2 }); }); // старт к середине по кругу: у каждого есть время повернуть
+    g.ps.forEach((p, i) => { const a = (i / g.ps.length) * Math.PI * 2 + 0.3, x = Math.cos(a) * 12.5, z = Math.sin(a) * 7.4; Object.assign(p, { x, y: 0, z, vx: 0, vy: 0, vz: 0, on: true, yaw: Math.atan2(-Math.sin(a) * 12.5 - x * 0.25, Math.cos(a) * 7.4 - z * 0.25), dist: 0, up: 0, cd: 0, gap: 2 + g.rnd() * 2 }); }); // старт по кругу друг за другом: никто не едет сразу в лоб
   },
   key: (x, z) => Math.floor(x + 50) * 128 + Math.floor(z + 50),
   crash(g, p, x, z, skip = 7) {

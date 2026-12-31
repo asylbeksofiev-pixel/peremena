@@ -77,7 +77,7 @@ function follow(v, f, asp, dt) {
   const st = f[1], i = eye(f), L = look[i], e = eyes[i], c = v.mode.cam, now = performance.now(), sp = Math.hypot(st.vx, st.vz);
   if (!input.two) { if (pressed('KeyQ')) L.yaw += dt * 2.4; if (pressed('KeyE')) L.yaw -= dt * 2.4; }
   if (f[3] || ((input.auto || input.two) && sp > 2 && now - L.moved > 1400)) { const d = wrap(st.yaw + Math.PI - L.yaw); if (f[3] || Math.abs(d) < 2.4) L.yaw += d * Math.min(1, dt * (f[3] ? 1.6 : 0.95)); } // телефон, экран пополам и наблюдатель: камера сама встаёт за спину
-  B.set(st.x, st.y + 0.75, st.z); back(v.ctx.ph, e, L, (c.dist ?? 5.6) * (asp < 1 ? 1.25 : 1), dt, cam.snap || e.fresh); const k = Math.min(1, e.d / 4); B.x -= Math.sin(L.yaw) * 0.9 * k; B.z -= Math.cos(L.yaw) * 0.9 * k; B.y += 0.3 * k; return asp < 1 ? 66 : 56;
+  B.set(st.x, st.y + 0.75, st.z); back(v.ctx.ph, e, L, (c.dist ?? 5.6) * (asp < 1 ? 1.25 : 1), dt, cam.snap || e.fresh); const k = Math.min(1, e.d / 4) * Math.max(0, 1 - e.up * 1.2); B.x -= Math.sin(L.yaw) * 0.9 * k; B.z -= Math.cos(L.yaw) * 0.9 * k; B.y += 0.3 * k; return (asp < 1 ? 66 : 56) + e.up * 12;
 }
 /** кого показываем: своих; если свои выбыли, полторы секунды место, где это случилось, потом живого игрока */
 function whom(v, me) {

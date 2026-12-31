@@ -38,7 +38,7 @@ export default {
       if (p.on) {
         const i = this.tile(t.x, t.z, floorOf(t.y));
         if (p.land > 4 && p.land < 12) this.hurt(g, i, 1);
-        if (i >= 0) { g.st.w[i] += dt; if (g.st.w[i] > 0.5) { g.st.w[i] = 0; this.hurt(g, i, 1); } }
+        if (i >= 0) { g.st.w[i] += dt; if (g.st.w[i] > 0.65) { g.st.w[i] = 0; this.hurt(g, i, 1); } }
       }
       p.score = FLOORS - floorOf(t.y); // на каком этаже: наверху больше
       if (t.y < topOf(FLOORS - 1) - 1.1) g.out(p, 'water');

@@ -163,7 +163,7 @@ export function phase(m, fresh) {
   if (m.phase === 'play') { play('go'); big('Поехали!', 'go'); } if (m.phase === 'round') { toasts.replaceChildren(); const p = s.players.get(m.result?.[0]?.id); over.replaceChildren(h('div.card.sm', { style: { '--c': COLORS[p?.c ?? 0] } }, p && face(p.look, p.c), h('h2', (p?.look.name ?? '') + ' берёт раунд'))); play('lap'); }
   if (m.phase === 'result') { toasts.replaceChildren(); results(m); } if (m.phase === 'final') { play('win'); final(m); }
 }
-const idle = () => (A.s.host ? 'Встаньте вместе у экрана или выбери игру' : 'Встаньте вместе у экрана, чтобы начать игру');
+const idle = () => (A.s.host ? 'Встаньте вместе у одного щита или выбери игру' : 'Встаньте вместе у одного щита, чтобы начать игру');
 export function big(t, c = '') { const e = h('div.shout' + (c && '.' + c), t); HU.big.replaceChildren(e); setTimeout(() => e.remove(), 950); }
 export function outed(p, m) { if (!p) return; if (p.conn === A.s.me && !input.two) big('Выбыл', 'bad'); else if (m.how !== 'left') toast(p.look.name + ' выбывает'); }
 const GN = { 5: 'пять', 4: 'четыре', 3: 'три', 2: 'два' };

@@ -14,7 +14,7 @@ const load = (name, tag) => {
   const t = TL.load(`assets/tex/${name}_${tag}.webp`, (t) => { half(t); done(); }, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tag === 'd' ? 4 : 2; if (tag === 'd') t.colorSpace = THREE.SRGBColorSpace; texs.set(k, t); return t;
 };
 const SIZE = { asphalt: 3, road: 3, brick: 1.6, plaster: 2.5, grass: 2.4, pavers: 2, concrete: 3, floor: 2.2, tatami: 1.9, track: 1.6, planks: 1.6, tiles: 2.4, iron: 1.6, metal: 2.2, cloth: 0.5, denim: 0.5, snow: 3, bark: 1 };
-const NORM = { planks: [4, 4.4, 5.2], plaster: [1.55, 1.7, 1.75], tiles: [2.3, 2.6, 2.7], concrete: [1.8, 2, 2.6], snow: [1.8, 1.8, 1.8] }; // выравнивает тёмные фото, чтобы заданный цвет был настоящим цветом
+const NORM = { cloth: [1, 1.315, 1.571], planks: [4, 4.4, 5.2], plaster: [1.55, 1.7, 1.75], tiles: [2.3, 2.6, 2.7], concrete: [1.8, 2, 2.6], snow: [1.8, 1.8, 1.8] }; // выравнивает тёмные фото, чтобы заданный цвет был настоящим цветом
 const mats = new Map();
 const cuts = new Map();
 /** та же картинка с другим шагом плитки. version, а не needsUpdate: иначе картинка уходила бы в видеопамять заново при каждой копии */

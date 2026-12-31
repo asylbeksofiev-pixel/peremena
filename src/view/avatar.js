@@ -98,29 +98,29 @@ export class Avatar {
     const key = JSON.stringify({ ...look, face: 0, name: 0, id: 0 }); this.look = look;
     if (key !== this.key) {
       this.key = key; for (const b of [this.root, ...this.bones()]) for (const c of [...b.children]) if (c.isMesh && c.userData.dress) { b.remove(c); if (!c.material.userData.keep && c.material !== this.fm) c.material.dispose(); }
-      const cloth = mat('cloth', { size: 0.9, n: 0.8, macro: false, envMapIntensity: 0.6 }), denim = mat('denim', { size: 1.1, n: 0.8, macro: false }), skinM = flat('#fff', { roughness: 0.56 }), hard = flat('#fff', { roughness: 0.3 });
-      const B = () => new Batch(), W = 0.9, T = look.topColor, bare = look.top === 'tee', vest = look.top === 'vest', TS = vest ? '#eef1f6' : T, skirt = look.legs === 'skirt', boost = (c) => shade(c, 1.9); // фактура ткани тёмная, поэтому цвет поднят
+      const cloth = mat('cloth', { size: 0.9, n: 0.8, macro: false, envMapIntensity: 0.6, gain: 1.75 }), denim = mat('denim', { size: 1.1, n: 0.8, macro: false }), skinM = flat('#fff', { roughness: 0.56 }), hard = flat('#fff', { roughness: 0.3 });
+      const B = () => new Batch(), W = 0.9, T = look.topColor, bare = look.top === 'tee', vest = look.top === 'vest', TS = vest ? '#f4f6fa' : T, skirt = look.legs === 'skirt'; // яркость ткани поднята в самом материале, поэтому белое остаётся белым
       const body = JSON.stringify([look.top, T, look.legs, look.legColor, look.shoes, look.skin, !!look.tie, look.glasses]), list = skin(body, (at) => {
-      let b = B(); b.box(cloth, 0, 3.12, 0, W * 2, 2.06, 0.9, { r: 0.09, c: boost(T) }); b.box(hard, 0, 2.12, 0, W * 2 + 0.02, 0.14, 0.92, { r: 0.03, c: '#1b1512' }); b.box(hard, 0, 2.12, 0.47, 0.26, 0.17, 0.05, { r: 0.02, c: '#b9b2a2' });
+      let b = B(); b.box(cloth, 0, 3.12, 0, W * 2, 2.06, 0.9, { r: 0.09, c: T }); b.box(hard, 0, 2.12, 0, W * 2 + 0.02, 0.14, 0.92, { r: 0.03, c: '#1b1512' }); b.box(hard, 0, 2.12, 0.47, 0.26, 0.17, 0.05, { r: 0.02, c: '#b9b2a2' });
       if (look.top === 'hoodie') {
-        b.add(cloth, new THREE.TorusGeometry(0.56, 0.17, 9, 26), new THREE.Matrix4().compose(V(0, 4.12, -0.08), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.2, 0, 0)), V(1.12, 0.92, 1)), { c: boost(shade(T, 0.92)) });
-        const k = new THREE.Shape([[-0.32, 0.36], [0.32, 0.36], [0.56, -0.3], [-0.56, -0.3]].map((q) => new THREE.Vector2(...q))); b.add(cloth, new THREE.ExtrudeGeometry(k, { depth: 0.03, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.025, bevelSegments: 2 }), M4(0, 2.62, 0.445), { c: boost(shade(T, 0.94)) });
+        b.add(cloth, new THREE.TorusGeometry(0.56, 0.17, 9, 26), new THREE.Matrix4().compose(V(0, 4.12, -0.08), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.2, 0, 0)), V(1.12, 0.92, 1)), { c: shade(T, 0.92) });
+        const k = new THREE.Shape([[-0.32, 0.36], [0.32, 0.36], [0.56, -0.3], [-0.56, -0.3]].map((q) => new THREE.Vector2(...q))); b.add(cloth, new THREE.ExtrudeGeometry(k, { depth: 0.03, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.025, bevelSegments: 2 }), M4(0, 2.62, 0.445), { c: shade(T, 0.94) });
         for (const q of [-1, 1]) { b.add(cloth, new THREE.CapsuleGeometry(0.026, 0.55, 3, 6), M4(q * 0.17, 3.66, 0.475), { c: '#fff' }); b.box(hard, q * 0.17, 3.33, 0.475, 0.06, 0.1, 0.06, { r: 0.01, c: '#c9ccd2' }); }
-      } else if (bare) b.add(cloth, new THREE.TorusGeometry(0.4, 0.045, 8, 26).rotateX(Math.PI / 2), M4(0, 4.15, 0), { c: boost(shade(T, 0.75)) });
+      } else if (bare) b.add(cloth, new THREE.TorusGeometry(0.4, 0.045, 8, 26).rotateX(Math.PI / 2), M4(0, 4.15, 0), { c: shade(T, 0.75) });
       else {
-        if (look.top === 'suit' || vest) { b.add(cloth, new THREE.ShapeGeometry(new THREE.Shape([[-0.34, 0], [0.34, 0], [0, -1.15]].map((q) => new THREE.Vector2(...q)))), M4(0, 4.12, 0.457), { c: '#fff' }); for (const q of [-1, 1]) b.box(cloth, q * 0.27, 3.6, 0.465, 0.2, 1.2, 0.04, { r: 0.015, rz: -q * 0.29, c: boost(shade(T, 0.8)) }); }
+        if (look.top === 'suit' || vest) { b.add(cloth, new THREE.ShapeGeometry(new THREE.Shape([[-0.34, 0], [0.34, 0], [0, -1.15]].map((q) => new THREE.Vector2(...q)))), M4(0, 4.12, 0.457), { c: '#fff' }); for (const q of [-1, 1]) b.box(cloth, q * 0.27, 3.6, 0.465, 0.2, 1.2, 0.04, { r: 0.015, rz: -q * 0.29, c: shade(T, 0.8) }); }
         else for (let i = 0; i < 4; i++) b.add(hard, new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateX(Math.PI / 2), M4(0, 3.75 - i * 0.42, 0.46), { c: '#d8d4c8' });
         for (const q of [-1, 1]) b.box(cloth, q * 0.2, 4.05, 0.47, 0.44, 0.17, 0.07, { r: 0.02, rz: q * 0.42, c: '#fff' });
       }
       if (look.tie) { for (const [c, p] of TIE) b.add(hard, new THREE.ExtrudeGeometry(new THREE.Shape(p.map((q) => new THREE.Vector2(...q))), { depth: 0.035, bevelEnabled: false }), M4(0, 3.95, 0.475), { c }); b.box(hard, 0, 4.0, 0.51, 0.27, 0.21, 0.1, { r: 0.03, c: '#b3202e' }); }
-      if (skirt) { const g = new THREE.CylinderGeometry(1.28, 1.62, 0.95, 4, 1).toNonIndexed(); g.computeVertexNormals(); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.6); b.add(cloth, g, M4(0, 1.85, 0), { c: boost(look.legColor) }); }
+      if (skirt) { const g = new THREE.CylinderGeometry(1.28, 1.62, 0.95, 4, 1).toNonIndexed(); g.computeVertexNormals(); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.6); b.add(cloth, g, M4(0, 1.85, 0), { c: look.legColor }); }
       at(0, b);
       [0, 1].forEach((i) => {
         const pants = skirt ? skinM : denim, pc = skirt ? look.skin : shade(look.legColor, 2.4);
         const round = (q, w, d, m, c) => q.add(m, new THREE.CylinderGeometry(d / 2 - 0.004, d / 2 - 0.004, w - 0.06, 18).rotateZ(Math.PI / 2), null, { c });
-        b = B(); b.box(cloth, 0, -0.095, 0, 0.86, 1.13, 0.9, { r: 0.09, c: boost(TS) }); at(2 + i, b);
-        b = B(); round(b, 0.83, 0.87, bare ? skinM : cloth, bare ? look.skin : boost(TS));
-        if (bare) b.box(skinM, 0, -0.42, 0, 0.81, 1.02, 0.85, { r: 0.08, c: look.skin }); else { b.box(cloth, 0, -0.29, 0, 0.86, 0.72, 0.9, { r: 0.08, c: boost(TS) }); b.box(cloth, 0, -0.6, 0, 0.88, 0.14, 0.92, { r: 0.04, c: boost(shade(TS, 0.82)) }); b.box(skinM, 0, -0.72, 0, 0.8, 0.44, 0.84, { r: 0.08, c: look.skin }); }
+        b = B(); b.box(cloth, 0, -0.095, 0, 0.86, 1.13, 0.9, { r: 0.09, c: TS }); at(2 + i, b);
+        b = B(); round(b, 0.83, 0.87, bare ? skinM : cloth, bare ? look.skin : TS);
+        if (bare) b.box(skinM, 0, -0.42, 0, 0.81, 1.02, 0.85, { r: 0.08, c: look.skin }); else { b.box(cloth, 0, -0.29, 0, 0.86, 0.72, 0.9, { r: 0.08, c: TS }); b.box(cloth, 0, -0.6, 0, 0.88, 0.14, 0.92, { r: 0.04, c: shade(TS, 0.82) }); b.box(skinM, 0, -0.72, 0, 0.8, 0.44, 0.84, { r: 0.08, c: look.skin }); }
         at(4 + i, b);
         b = B(); b.box(pants, 0, -0.5, 0, 0.89, 1.12, 0.9, { r: 0.07, c: pc }); at(6 + i, b);
         b = B(); round(b, 0.88, 0.88, pants, pc); b.box(pants, 0, -0.4, 0, 0.89, 0.92, 0.9, { r: 0.07, c: pc }); if (skirt) b.box(cloth, 0, -0.62, 0, 0.9, 0.4, 0.91, { r: 0.05, c: '#fff' });
