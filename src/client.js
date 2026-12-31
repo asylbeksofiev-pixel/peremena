@@ -47,7 +47,7 @@ export class Session {
     if (this.dead || !m || typeof m !== 'object') return;
     if (m.r !== undefined && m.t !== 's') this.rev = m.t === 'welcome' || m.r === this.rev + 1 ? m.r : -1; // -1: сообщение потерялось
     switch (m.t) {
-      case 's': if (this.hello && !this.host) this.whole(m.r); return this.snap(m);
+      case 's': if (!this.host) this.whole(m.r); return this.snap(m);
       case 'welcome': if (m.v !== VERSION) return this.ui.old?.(); this.me = m.you; this.hello = true; this.okAt = performance.now(); this.setRoster(m.roster); this.setPlayers(m.list); this.setPhase(m); for (const [slot, look] of this.joined) this.cmd({ t: 'join', slot, look }); return this.ui.state('welcome');
       case 'players': if (this.phase) this.phase.bots = m.bots; return this.setPlayers(m.list);
       case 'phase': return this.setPhase(m);
@@ -60,8 +60,8 @@ export class Session {
   }
   /** всё ли главное дошло; если полторы секунды нет, просим хозяина повторить */
   whole(r) {
-    const now = performance.now();
-    if (r === this.rev && [...this.joined.keys()].every((k) => this.mine(k))) this.okAt = now; else if (now - this.okAt > 1500) { this.okAt = now; this.hi(); }
+    const now = performance.now(); this.okAt ??= now;
+    if (this.hello && r === this.rev && [...this.joined.keys()].every((k) => this.mine(k))) this.okAt = now; else if (now - this.okAt > 1500) { this.okAt = now; this.hi(); }
   }
   setRoster(list) { this.rosterRaw = Array.isArray(list) ? list.slice(0, 60) : []; this.roster = this.rosterRaw.map((l) => this.look(l)); this.ui.roster(); }
   setPlayers(list) {

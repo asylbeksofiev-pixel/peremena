@@ -186,7 +186,7 @@ export class Room {
     }
     for (const p of g.live) {
       const i = p.pl.inp; if (this.tickN - p.pl.heard > 75) i.x = i.z = 0; // от игрока больше секунды ничего нет: вкладка уснула или пропала связь
-      p.inp = !run ? idle() : p.pl.bot ? m.bot(g, p, DT) : { x: i.x, z: i.z, press: i.press };
+      p.inp = !run ? idle() : p.pl.bot ? this.think(p) : { x: i.x, z: i.z, press: i.press };
       if (i.press && !p.pl.bot && this.phase === 'intro' && this.up > 1.2) this.okay(p.pl.conn); // пробел, нажатый ещё во дворе или при загрузке, правила не закрывает
       p.pl.ack = p.pl.q; i.press = false;
     }
@@ -195,6 +195,11 @@ export class Room {
     if (this.g !== g) return; // режим сменился внутри шага
     if (!m.solo) g.ph.step();
     this.snapshot(this.tickN % 2 === 0);
+  }
+  /** бот решает точно и мгновенно, у живого новичка так нет шансов, поэтому бот то и дело на полсекунды зевает */
+  think(p) {
+    const g = this.g, m = this.mode, a = p.ai, i = m.bot(g, p, DT); if ((a.nap = (a.nap ?? 0) - DT) <= 0) { a.nap = 0.4 + g.rnd() * 0.4; a.doze = g.rnd() < (m.doze ?? 0.35); }
+    return a.doze ? idle() : i;
   }
   /** net: полный снимок для всех; иначе только места тел, для плавности у самого хоста */
   snapshot(net) {

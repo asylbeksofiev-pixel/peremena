@@ -25,8 +25,8 @@ export function tread(ph, p, inp, dt) {
 }
 export default {
   id: 'tanks', name: 'Танчики', rule: 'Подбей чужие танки и останься последним.',
-  how: ['Танк стреляет туда, куда повёрнут.', 'У каждого три жизни. Стены из кубиков ломаются.', 'От края поля снаряд отскакивает и может попасть в тебя.'], rounds: 2, act: 'Огонь', time: 110, control: tread, spawn: spawnTank,
-  cam: { pos: [0, 17, 13], look: [0, 0, 0.6], fov: 44 },
+  how: ['Танк стреляет туда, куда повёрнут.', 'У каждого три жизни. Пока танк мигает, его не подбить.', 'Стены из кубиков ломаются, а от края поля снаряд отскакивает.'], rounds: 2, act: 'Огонь', time: 110, control: tread, spawn: spawnTank,
+  cam: { pos: [0, 19.4, 14.2], look: [0, 0, 1], fov: 45 },
   arena(ph) {
     ph.box(0, -0.5, 0, W + 10, 1, D + 10);
     for (const s of [-1, 1]) { ph.box(s * (W / 2 + 0.5), 1, 0, 1, 4, D + 3, { part: 'edge' + s }); ph.box(0, 1, s * (D / 2 + 0.5), W + 3, 4, 1, { part: 'side' + s }); }
@@ -34,8 +34,8 @@ export default {
     for (const [k, c] of ph.parts) c.part = k;
   },
   start(g) {
-    const s = [[-11, -5.8], [11, 5.8], [11, -5.8], [-11, 5.8], [0, -6.4], [0, 6.4], [-11.4, 0], [11.4, 0]];
-    g.ps.forEach((p, i) => { const [x, z] = s[i]; g.put(p, x, 0, z, Math.atan2(-x, -z)); p.hp = 3; p.score = 3; });
+    const s = [[-7.2, -6.4], [7.2, 6.4], [7.2, -6.4], [-7.2, 6.4], [0, -6.4], [0, 6.4], [-11.4, 0], [11.4, 0]];
+    g.ps.forEach((p, i) => { const [x, z] = s[i]; g.put(p, x, 0, z, Math.atan2(-x, -z)); p.hp = 3; p.score = 3; p.act = 2.5; });
     g.st.b = new Array(BRICKS.length).fill(1); g.st.sh = []; g.st.id = 0;
   },
   smash(g, x, y, z) { // выбитый кубик роняет всё, что стояло на нём
@@ -48,7 +48,7 @@ export default {
   tick(g, dt) {
     const s = g.st;
     for (const p of g.live) {
-      tread(g.ph, p, p.inp, dt);
+      tread(g.ph, p, p.inp, dt); p.act = Math.max(0, p.act - dt); // act > 0: танк мигает, снаряды его не берут
       if (p.inp.press) p.kb = 0.2; else p.kb = (p.kb ?? 0) - dt;
       if (p.kb > 0 && p.cd <= 0) {
         p.kb = 0; p.cd = 0.75; const t = p.b.translation(), x = Math.sin(p.yaw), z = Math.cos(p.yaw), v = p.b.linvel();
@@ -62,7 +62,7 @@ export default {
       for (const p of g.live) {
         const t = p.b.translation(), ox = t.x - a.x, oz = t.z - a.z;
         if (p === a.own && a.hit === 0 || ox * ox + oz * oz > 0.8) continue;
-        a.life = 0; p.score = --p.hp; const v = p.b.linvel(); p.b.setLinvel({ x: v.x + dx * 5, y: v.y, z: v.z + dz * 5 }, true); p.stun = 0.2;
+        a.life = 0; if (p.act > 0) { g.ev('ping', { x: a.x, z: a.z }); break; } p.act = 2; p.score = --p.hp; const v = p.b.linvel(); p.b.setLinvel({ x: v.x + dx * 5, y: v.y, z: v.z + dz * 5 }, true); p.stun = 0.2;
         g.ev('hitTank', { x: a.x, z: a.z, id: p.id }); if (p.hp <= 0) g.out(p, 'wreck'); break;
       }
       if (a.life <= 0) continue;
