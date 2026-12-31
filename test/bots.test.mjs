@@ -4,7 +4,7 @@ import R from '../vendor/rapier.js';
 import { Room, MAX } from '../src/sim/room.js';
 import { cleanLook, FACE_MAX } from '../src/sim/look.js';
 import { GAMES } from '../src/modes/index.js';
-import { TRACK, HALF } from '../src/modes/race.sim.js';
+import race, { TRACK, HALF } from '../src/modes/race.sim.js';
 import { level } from '../src/modes/flip.sim.js';
 await R.init();
 
@@ -47,9 +47,16 @@ for (const id of ['sumo', 'flip']) { let res = null; const room = new Room(R, { 
 // правила есть у каждой игры, и если все нажали «понятно», ждать не надо
 for (const m of GAMES) assert(m.rule && m.how.length >= 2, m.id + ': нет объяснения');
 { const room = new Room(R, { send() {}, all() {}, fast() {} }, 5); room.join('host', 0, { name: 'А' }); room.join('c1', 0, { name: 'Б' }); room.startGame('sumo'); for (const c of ['host', 'c1']) room.handle(c, { t: 'ready', sd: room.g.seed });
-  room.handle('host', { t: 'go' }); for (let i = 0; i < 240; i++) room.tick(); assert.deepEqual([room.phase, room.state().go, room.state().all], ['intro', 1, 2]); room.handle('c1', { t: 'in', a: [[0, 1, 0, 0, 1]] }); for (let i = 0; i < 200; i++) room.tick(); assert.equal(room.phase, 'play'); }
+  room.handle('c1', { t: 'in', a: [[0, 1, 0, 0, 1]] }); room.tick(); assert.equal(room.state().go, 0, 'случайный пробел закрыл правила'); room.handle('host', { t: 'go' }); for (let i = 0; i < 240; i++) room.tick(); assert.deepEqual([room.phase, room.state().go, room.state().all], ['intro', 1, 2]); room.handle('c1', { t: 'in', a: [[0, 2, 0, 0, 2]] }); for (let i = 0; i < 200; i++) room.tick(); assert.equal(room.phase, 'play'); }
 // пропала связь или уснула вкладка: персонаж не должен идти сам
 { const room = new Room(R, { send() {}, all() {}, fast() {} }, 5); room.join('c1', 0, { name: 'Г' }); room.handle('c1', { t: 'in', a: [[0, 1, 1, 0, 0]] }); const p = [...room.players.values()][0]; for (let i = 0; i < 60; i++) room.tick(); assert.equal(p.inp.x, 1); for (let i = 0; i < 30; i++) room.tick(); assert.equal(p.inp.x, 0); }
 // список для догрузки совпадает с папкой
 { const { readFileSync, readdirSync } = await import('node:fs'), list = new Function(readFileSync(new URL('../src/view/index.js', import.meta.url), 'utf8').match(/export const FILES = [\s\S]*?;\n/)[0].replace('export const FILES =', 'return'))(), root = new URL('../assets/', import.meta.url); assert.deepEqual([...list].sort(), ['models', 'tex'].flatMap((d) => readdirSync(new URL(d, root)).map((f) => `assets/${d}/${f}`)).sort()); }
+// новичок на гонках успевает доехать, даже если боты уже финишировали
+{ const room = new Room(R, { send() {}, all() {}, fast() {} }, 5); room.join('host', 0, { name: 'Я' }); room.setBots(7); room.startGame('race'); room.handle('host', { t: 'ready', sd: room.g.seed }); let me;
+  for (let k = 0; k < 60 * 300 && room.phase !== 'result'; k++) { me = room.g.ps.find((q) => !q.pl.bot); if (room.phase === 'play') { me.ai.off = 0; const i = race.bot(room.g, me), v = me.b.linvel(); room.handle('host', { t: 'in', a: [[0, k + 1, i.x, Math.hypot(v.x, v.z) > 11 && i.z < 0 ? 0 : i.z, 0]] }); } room.tick(); } assert(me.done, 'новичок не доехал'); }
+// главные сообщения идут по порядку номеров, снимок несёт последний номер: так гость замечает потерю
+{ let last = 0, snap; const room = new Room(R, { send() {}, all: (m) => { if (m.t === 'ev') return; assert.equal(m.r, last + 1, m.t); last = m.r; }, fast: (m) => { snap = m; } }, 7); room.join('host', 0, { name: 'Я' }); room.setBots(3); room.startGame('sumo'); room.handle('host', { t: 'ready', sd: room.g.seed }); room.handle('host', { t: 'roster', list: [] }); for (let i = 0; i < 60 * 20; i++) room.tick(); assert(last > 5); assert.equal(snap.r, last); }
+// готовность: вышедшего не ждём, вошедшего во время правил тоже
+{ const room = new Room(R, { send() {}, all() {}, fast() {} }, 9); for (const c of ['host', 'a', 'b']) room.join(c, 0, { name: c }); room.startGame('sumo'); room.join('late', 0, { name: 'late' }); assert.equal(room.state().all, 3); room.handle('late', { t: 'go' }); assert.equal(room.state().go, 0); room.handle('host', { t: 'go' }); room.handle('a', { t: 'go' }); assert(room.left > 5); room.leave('b'); assert(room.left < 4, 'ждём вышедшего'); }
 console.log('всё прошло');

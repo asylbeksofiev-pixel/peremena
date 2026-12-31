@@ -5,7 +5,7 @@ import { GAMES, byId, hub } from '../modes/index.js';
 import { boardSpots } from '../modes/hub.sim.js';
 
 export const MAX = 8;
-export const VERSION = 2; // менять, когда меняются правила или сообщения: гость со старой страницей увидит просьбу обновить
+export const VERSION = 3; // менять, когда меняются правила или сообщения: гость со старой страницей увидит просьбу обновить
 const fives = (p) => p.grades.filter((g) => g === 5).length;
 export const GRADE = [5, 4, 3, 2]; // место -> оценка в дневник
 const INTRO = 16, AGAIN = 8, GO = 3.2, RESULT = 7.5, FINAL = 14;
@@ -49,14 +49,15 @@ export class Room {
     this.sendPlayers();
   }
   /** арена у этого человека загрузилась, или он вышел */
-  seen(conn) { if (this.wait.delete(conn) && !this.wait.size && this.phase === 'intro') this.out.all({ t: 'phase', ...this.state() }); }
+  seen(conn) { if (this.wait.delete(conn) && !this.wait.size && this.phase === 'intro') this.tell({ t: 'phase', ...this.state() }); }
   /** прочитал правила и готов: когда готовы все, сразу 3-2-1 */
   okay(conn) {
-    if (this.phase !== 'intro' || this.left <= GO || conn === null || this.go.has(conn)) return; this.go.add(conn);
-    if (this.conns().every((c) => this.go.has(c))) this.left = GO; this.out.all({ t: 'phase', ...this.state() });
+    if (this.phase !== 'intro' || this.left <= GO || !this.conns().includes(conn) || this.go.has(conn)) return; this.go.add(conn); this.count();
   }
-  conns() { return [...new Set(this.humans().map((p) => p.conn))]; }
-  leave(conn) { this.seen(conn); for (const p of [...this.players.values()]) if (p.conn === conn) this.drop(p.id); if (!p0(this)) this.syncBots(); }
+  count() { const c = this.conns(); if (this.phase !== 'intro' || !c.length) return; if (this.left > GO && c.every((k) => this.go.has(k))) this.left = GO; this.tell({ t: 'phase', ...this.state() }); }
+  /** кого ждём перед стартом: только тех, кто в этой игре; вошедший позже и вышедший не в счёт */
+  conns() { return [...new Set(this.g.ps.filter((p) => !p.pl.bot && !p.gone).map((p) => p.pl.conn))]; }
+  leave(conn) { this.seen(conn); for (const p of [...this.players.values()]) if (p.conn === conn) this.drop(p.id); this.count(); if (!p0(this)) this.syncBots(); }
   setBots(n) { this.bots = clamp(n | 0, 0, MAX - 1); this.syncBots(); }
   syncBots() {
     if (this.phase !== 'hub') return;
@@ -64,7 +65,9 @@ export class Room {
     for (const b of bots.slice(want)) this.drop(b.id);
     for (let i = bots.length; i < want; i++) { const used = new Set([...this.players.values()].map((p) => p.look.name)); this.join(null, -this.nextId, BOTS.find((b) => !used.has(b.name)) ?? BOTS[0]); }
   }
-  sendPlayers() { this.out.all({ t: 'players', list: this.list(), bots: this.bots }); }
+  /** главные сообщения пронумерованы: гость, у которого номер не сошёлся, просит всё заново */
+  tell(m) { this.out.all({ ...m, r: (this.rev = (this.rev ?? 0) + 1) }); }
+  sendPlayers() { this.tell({ t: 'players', list: this.list(), bots: this.bots }); }
   list() { return [...this.players.values()].map(({ id, conn, slot, look, bot, c, total, grades }) => ({ id, conn, slot, look, bot, c, total, grades })); }
 
   // ---------- сообщения
@@ -72,9 +75,10 @@ export class Room {
     if (!m || typeof m !== 'object') return;
     const host = conn === 'host', mine = (slot) => [...this.players.values()].find((p) => p.conn === conn && p.slot === slot);
     switch (m.t) {
-      case 'hi': for (const p of this.players.values()) if (p.conn === conn) p.q = p.n = 0; // страницу обновили: счёт команд начинается заново
+      case 'hi': if (!m.again) for (const p of this.players.values()) if (p.conn === conn) p.q = p.n = 0; // страницу обновили: счёт команд начинается заново
         if (!host && ![...this.players.values()].some((p) => p.conn === conn)) this.onGuest?.();
-        return this.out.send(conn, { t: 'welcome', v: VERSION, you: conn, roster: this.roster, list: this.list(), ...this.state() });
+        if (!host && m.v !== VERSION) this.onOld?.();
+        return this.out.send(conn, { t: 'welcome', v: VERSION, r: this.rev, you: conn, roster: this.roster, list: this.list(), ...this.state() });
       case 'join': if (m.slot === 0 || m.slot === 1) { const p = this.join(conn, m.slot, m.look); if (p && m.keep && !host) this.onKeep?.(p.look); } return;
       case 'quit': { const p = mine(m.slot); return p && this.drop(p.id); }
       case 'in':
@@ -96,7 +100,7 @@ export class Room {
       case 'stop': this.cup = null; this.podium = null; return this.load('hub');
       case 'bots': return this.setBots(m.n);
       case 'kick': { const p = this.players.get(m.id); if (p && !p.bot && p.conn !== 'host') { this.out.send(p.conn, { t: 'kicked' }); this.leave(p.conn); this.onKick?.(p.conn); } return; }
-      case 'roster': this.roster = (Array.isArray(m.list) ? m.list : []).slice(0, 60).map(cleanLook); return this.out.all({ t: 'roster', list: this.roster });
+      case 'roster': this.roster = (Array.isArray(m.list) ? m.list : []).slice(0, 60).map(cleanLook); return this.tell({ t: 'roster', list: this.roster });
     }
   }
 
@@ -114,7 +118,7 @@ export class Room {
   load(id, again) {
     const old = this.g, mode = byId(id), seed = (this.rnd() * 1e9) | 0;
     this.mode = mode; this.phase = id === 'hub' ? (this.podium ? 'final' : 'hub') : 'intro'; this.left = this.phase === 'intro' ? (again ? GO : this.known.has(id) ? AGAIN : INTRO) : this.phase === 'final' ? FINAL : 0; this.result = null;
-    this.wait = new Set(this.phase === 'intro' ? [...this.players.values()].filter((p) => !p.bot && p.conn).map((p) => p.conn) : []); this.held = 0; this.go = new Set(); if (this.phase === 'intro') this.known.add(id); // старт ждёт, пока арена загрузится у всех, но не дольше 12 с
+    this.wait = new Set(this.phase === 'intro' ? [...this.players.values()].filter((p) => !p.bot && p.conn).map((p) => p.conn) : []); this.held = 0; this.up = 0; this.go = new Set(); if (this.phase === 'intro') this.known.add(id); // старт ждёт, пока арена загрузится у всех, но не дольше 12 с
     if (!again) this.rd = mode.rounds ? { i: 1, n: mode.rounds, pts: {} } : null;
     const room = this, ph = new Phys(this.R), rnd = rng(seed), spawn = mode.spawn ?? spawnBody;
     ph.boards = GAMES.length;
@@ -141,7 +145,7 @@ export class Room {
     g.ps = [...this.players.values()].map((pl) => { pl.inp = idle(); return this.fresh(pl); }); g.live = [...g.ps];
     mode.start(g);
     old?.ph.free();
-    this.out.all({ t: 'phase', ...this.state() });
+    this.tell({ t: 'phase', ...this.state() });
   }
   fresh(pl) { return { id: pl.id, pl, inp: idle(), alive: true, score: 0, outT: 0, ai: {}, b: null }; }
   addToHub(pl) { const g = this.g, p = this.fresh(pl); g.ps.push(p); g.live.push(p); hub.join(g, p, g.ps.length); }
@@ -151,13 +155,13 @@ export class Room {
     let place = 0;
     if (this.rd) { // несколько раундов: за место в каждом дают очки
       ps.forEach((p, i) => { if (i && p.s < ps[i - 1].s) place = i; this.rd.pts[p.id] = (this.rd.pts[p.id] ?? 0) + ps.length - place; });
-      if (this.rd.i < this.rd.n) { this.phase = 'round'; this.left = 2.4; this.result = [{ id: ps[0].id }]; return this.out.all({ t: 'phase', ...this.state() }); }
+      if (this.rd.i < this.rd.n) { this.phase = 'round'; this.left = 2.4; this.result = [{ id: ps[0].id }]; return this.tell({ t: 'phase', ...this.state() }); }
       ps.forEach((p) => { p.s = this.rd.pts[p.id]; p.label = p.s + ' очк.'; }); ps.sort((a, b) => b.s - a.s); place = 0;
     }
     ps.forEach((p, i) => { if (i && p.s < ps[i - 1].s) place = i; p.place = place; p.grade = GRADE[this.mode.teams ? Math.min(place, 1) * 2 : Math.min(place, 3)]; const pl = this.players.get(p.id); if (pl) { pl.total += p.grade; pl.grades.push(p.grade); } });
     this.result = ps.map(({ id, place, grade, label }) => ({ id, place, grade, label }));
     this.phase = 'result'; this.left = RESULT;
-    this.sendPlayers(); this.out.all({ t: 'phase', ...this.state() });
+    this.sendPlayers(); this.tell({ t: 'phase', ...this.state() });
   }
   next() {
     if (this.phase === 'round') { this.rd.i++; return this.load(this.mode.id, true); }
@@ -167,22 +171,23 @@ export class Room {
   }
   state() {
     const g = this.g;
-    return { phase: this.phase, mode: this.mode.id, seed: g.seed, left: r2(this.left), hold: this.wait.size > 0, go: this.go.size, all: this.conns().length, gt: r2(g.t), result: this.result, rd: this.rd, cup: this.cup, podium: this.podium, bots: this.bots, ids: g.ps.map((p) => p.id), kinds: g.objs.map((o) => o.k), full: { ...(this.mode.snap?.({ ...g, snaps: 0 }) ?? {}), ...(this.mode.full?.(g) ?? {}) } };
+    return { phase: this.phase, mode: this.mode.id, seed: g.seed, left: r2(this.left), hold: this.wait.size > 0, go: this.conns().filter((c) => this.go.has(c)).length, all: this.conns().length, gt: r2(g.t), result: this.result, rd: this.rd, cup: this.cup, podium: this.podium, bots: this.bots, ids: g.ps.map((p) => p.id), kinds: g.objs.map((o) => o.k), full: { ...(this.mode.snap?.({ ...g, snaps: 0 }) ?? {}), ...(this.mode.full?.(g) ?? {}) } };
   }
 
   // ---------- шаг 1/60 с
   tick() {
     const g = this.g, m = this.mode, run = this.phase === 'play' || m === hub;
     this.tickN++;
-    if (this.wait.size && ++this.held > 720) { this.wait.clear(); this.out.all({ t: 'phase', ...this.state() }); }
+    if (this.wait.size && ++this.held > 720) { this.wait.clear(); this.tell({ t: 'phase', ...this.state() }); }
+    if (!this.wait.size) this.up += DT;
     if (!this.wait.size && this.left > 0 && (this.left -= DT) <= 0) {
-      if (this.phase === 'intro') { this.phase = 'play'; this.out.all({ t: 'phase', ...this.state() }); }
+      if (this.phase === 'intro') { this.phase = 'play'; this.tell({ t: 'phase', ...this.state() }); }
       else return this.next();
     }
     for (const p of g.live) {
       const i = p.pl.inp; if (this.tickN - p.pl.heard > 75) i.x = i.z = 0; // от игрока больше секунды ничего нет: вкладка уснула или пропала связь
       p.inp = !run ? idle() : p.pl.bot ? m.bot(g, p, DT) : { x: i.x, z: i.z, press: i.press };
-      if (i.press && !p.pl.bot && this.phase === 'intro') this.okay(p.pl.conn);
+      if (i.press && !p.pl.bot && this.phase === 'intro' && this.up > 1.2) this.okay(p.pl.conn); // пробел, нажатый ещё во дворе или при загрузке, правила не закрывает
       p.pl.ack = p.pl.q; i.press = false;
     }
     if (run) { g.t += DT; m.tick(g, DT); }
@@ -197,7 +202,7 @@ export class Room {
     const f = (p) => (p.on ? 1 : 0) | (p.stun > 0 ? 2 : 0) | (p.dash > 0 ? 4 : 0) | (p.act > 0 ? 8 : 0) | (p.up > 0 ? 16 : 0);
     const p = g.live.map((p) => { const t = p.b ? p.b.translation() : p, v = p.b ? p.b.linvel() : { x: p.vx, y: p.vy, z: p.vz }; return [p.id, r3(t.x), r3(t.y), r3(t.z), r2(p.yaw), r2(v.x), r2(v.y), r2(v.z), f(p), p.pl.ack, r2(p.cd ?? 0)]; });
     const o = []; g.objs.forEach((a, i) => { if (a.b.isSleeping() && (g.snaps + i) % 15) return; const t = a.b.translation(), q = a.b.rotation(); o.push([i, r3(t.x), r3(t.y), r3(t.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w)]); });
-    this.out.fast({ t: 's', n: this.tickN, T: r3(this.tickN * DT), gt: r2(g.t), sd: g.seed, p, o, sc: g.ps.map((p) => p.score), g: net ? this.mode.snap?.(g) ?? {} : {} }, net);
+    this.out.fast({ t: 's', n: this.tickN, T: r3(this.tickN * DT), gt: r2(g.t), sd: g.seed, r: this.rev, p, o, sc: g.ps.map((p) => p.score), g: net ? this.mode.snap?.(g) ?? {} : {} }, net);
   }
 }
 import { walk } from './phys.js';

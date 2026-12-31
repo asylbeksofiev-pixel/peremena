@@ -69,8 +69,9 @@ class Link {
   send(m) { if (this.p2p && this.r.readyState === 'open') this.r.send(JSON.stringify(m)); else this.sendQ = this.sendQ.then(() => this.relay(m)); }
   /** частые данные: старые не досылаются */
   fast(m) { if (this.p2p) { if (this.f.readyState === 'open' && this.f.bufferedAmount < 60000) this.f.send(JSON.stringify(m)); } else this.relay(m); }
+  drop() { if (this.p2p) { this.p2p = false; this.h.mode?.('relay'); } }
   peer() {
-    this.pc?.close();
+    this.drop(); this.pc?.close(); // прямой связи пока снова нет: иначе частые данные уходят в ещё закрытый канал и теряются
     const pc = (this.pc = new RTCPeerConnection({ iceServers: ICE }));
     this.r = pc.createDataChannel('r', { negotiated: true, id: 1 });
     this.f = pc.createDataChannel('f', { negotiated: true, id: 2, ordered: false, maxRetransmits: 0 });
@@ -86,7 +87,7 @@ class Link {
     };
     return pc;
   }
-  lost() { if (this.p2p) { this.p2p = false; this.h.mode?.('relay'); } this.pc?.close(); if (this.caller && this.tries++ < 4) setTimeout(() => !this.dead && !this.p2p && this.call(), 4000 * this.tries); }
+  lost() { this.drop(); this.pc?.close(); if (this.caller && this.tries++ < 4) setTimeout(() => !this.dead && !this.p2p && this.call(), 4000 * this.tries); }
   async call() { const pc = this.peer(); await pc.setLocalDescription(await pc.createOffer()); this.relay({ rtc: { sdp: pc.localDescription.toJSON() } }); }
   async signal(s) {
     try {
@@ -128,7 +129,7 @@ export class HostNet {
     let key; try { key = await sharedKey(this.pair, theirs, this.code); } catch { return; }
     if (this.links.get(id)?.theirs === theirs) return;
     old?.close();
-    const l = new Link(key, mq, to, '', false, { msg: (m) => (m?.t === 'bye' ? this.drop(id) : this.h.msg(id, m)), mode: (m) => this.h.mode?.(id, m) });
+    const l = new Link(key, mq, to, '', false, { msg: (m) => { if (m?.t === 'bye') return this.drop(id); if (m?.t === 'hi') l.faces.clear(); this.h.msg(id, m); }, mode: (m) => this.h.mode?.(id, m) });
     l.theirs = theirs; l.faces = new Set(); this.links.set(id, l); reply();
   }
   pack(l, m) {

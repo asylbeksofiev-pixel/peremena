@@ -75,19 +75,19 @@ export default {
     fence(b, -78, -14.5, -33, -14.5); fence(b, 33, -14.5, 60, -14.5); b.build(scene); blocks(scene, [[-60, -26, 36, 9, 0, '#d9c7ab'], [62, -27, 38, 5, 0, '#cdd0cf'], [96, 24, 46, 9, -Math.PI / 2, '#d3bda2'], [98, 78, 40, 5, -Math.PI / 2, '#c9ced2'], [-98, 18, 44, 5, Math.PI / 2, '#cdd0cf'], [-98, 74, 40, 9, Math.PI / 2, '#d8c3a6'], [4, 124, 44, 9, Math.PI, '#c9ced2'], [62, 126, 40, 5, Math.PI, '#d9c7ab'], [-52, 126, 40, 5, Math.PI, '#d3bda2']]);
     // колёса всех карт: одна сетка
     const wb = new Batch(), WG = new THREE.Group(); wb.add(flat('#1b1c1f', { roughness: 0.85 }), new THREE.TorusGeometry(0.15, 0.085, 10, 20).rotateY(Math.PI / 2).scale(1.35, 1, 1)); wb.add(flat('#b9c0c6', { metalness: 0.95, roughness: 0.22 }), new THREE.CylinderGeometry(0.1, 0.1, 0.22, 6).rotateZ(Math.PI / 2)); const [wm] = wb.build(WG), wheels = inst(scene, wm.geometry, wm.material, Array.from({ length: 32 }, () => none)); wheels.frustumCulled = false; const karts = new Set();
-    const marks = new Marks(scene, patch(new THREE.MeshStandardMaterial({ color: '#0d0d0f', transparent: true, opacity: 0.4, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })), 1400, 0.014), cy = [null, null]; let wrong = 0;
+    const marks = new Marks(scene, patch(new THREE.MeshStandardMaterial({ color: '#0d0d0f', transparent: true, opacity: 0.4, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })), 1400, 0.014), cy = [null, null], wrong = [0, 0]; let ids = []; const half = (id) => (ids.length > 1 ? 'h' + ids.indexOf(id) : ''); // вдвоём каждому пишем на его половине
     return {
       dust: '#cfc4b0', actor: (p, col) => { const k = new Kart(p, col, fx, marks), d = k.dispose; karts.add(k); k.dispose = () => { karts.delete(k); d.call(k); }; return k; },
       late() { let n = 0; for (const k of karts) { if (k.root.visible) k.root.updateMatrixWorld(); for (const w of k.wh) wheels.setMatrixAt(n++, k.root.visible ? w.s.matrixWorld : none); } while (n < 32) wheels.setMatrixAt(n++, none); wheels.instanceMatrix.needsUpdate = true; },
       update(dt, v) {
         const me = v.me?.[0]?.[1], run = c.s.phase.phase === 'play'; if (!me) return; const sp = Math.hypot(me.vx, me.vz); c.motor(run || c.s.phase.phase === 'intro' ? clamp(sp / 23, 0, 1) : null); c.eng.blur += ((v.me.length > 1 ? 0 : (me.f & 4 ? 1 : clamp((sp - 13) / 14, 0, 0.4)) * 1.3) - c.eng.blur) * Math.min(1, dt * 5);
-        const k = c.s.g.lp?.[c.idx(v.me[0][0].id)]?.[1], t = TRACK[k]; wrong = run && t && me.vx * t.tx + me.vz * t.tz < -3 ? wrong + dt : 0; if (wrong > 1.2) { wrong = -2.5; c.big('Разворот!'); }
+        ids = v.me.map(([p]) => p.id); v.me.forEach(([p, st], i) => { const lp = c.s.g.lp?.[c.idx(p.id)], t = TRACK[lp?.[1]]; wrong[i] = run && st && t && !lp[2] && st.vx * t.tx + st.vz * t.tz < -3 ? wrong[i] + dt : 0; if (wrong[i] > 1.2) { wrong[i] = -2.5; c.big('Разворот!', half(p.id)); } });
       },
       camera(A, B, f, dt, asp, n = 0) {
         const s = f[0]?.[1]; if (!s) { A.set(0, 118 * Math.max(1, 1.62 / asp) ** 0.9, 96); B.set(0, 0, 40); c.eng.blur = 0; return 46; }
         cy[n] = cy[n] === null ? s.yaw : cy[n] + wrap(s.yaw - cy[n]) * Math.min(1, dt * 4.6); const y = cy[n], sp = Math.hypot(s.vx, s.vz), d = 5.2 + sp * 0.07, off = Math.max(-0.9, Math.min(0.9, c.lookYaw())); A.set(s.x - Math.sin(y + off) * d, 2.55 + sp * 0.02, s.z - Math.cos(y + off) * d); B.set(s.x + Math.sin(y) * 2.6, 0.95, s.z + Math.cos(y) * 2.6); return (asp < 1 ? 74 : 60) + sp * 0.62 + (s.f & 4 ? 8 : 0);
       },
-      ev(m) { if (m.k === 'nitro') { c.play('nitro'); if (c.mine(m.id)) c.eng.shake(0.3); } if (m.k === 'lap') { if (c.mine(m.id)) { c.play(m.fin ? 'win' : 'lap'); c.big(m.fin ? 'Финиш!' : 'Круг ' + m.n); } if (m.fin) { fx.confetti(s0.x, 4, s0.z, 60); } } },
+      ev(m) { if (m.k === 'nitro') { c.play('nitro'); if (c.mine(m.id)) c.eng.shake(0.3); } if (m.k === 'lap') { if (c.mine(m.id)) { c.play(m.fin ? 'win' : 'lap'); c.big(m.fin ? 'Финиш!' : 'Круг ' + m.n, half(m.id)); } if (m.fin) { fx.confetti(s0.x, 4, s0.z, 60); } } },
     };
   },
 };

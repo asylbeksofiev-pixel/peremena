@@ -24,16 +24,17 @@ export class Session {
   begin() {
     const { kind, ui, o } = this;
     if (kind === 'guest') {
-      this.net = new GuestNet(o.code, { msg: (m) => this.recv(m), state: (s) => { if (s === 'open') this.net.send({ t: 'hi' }); ui.state(s); }, mode: (m) => ui.link?.(m) }); this.code = o.code;
+      this.net = new GuestNet(o.code, { msg: (m) => this.recv(m), state: (s) => { if (s === 'open') this.hi(); ui.state(s); }, mode: (m) => ui.link?.(m) }); this.code = o.code;
     } else {
       this.room = new Room(R, { send: (c, m) => (c === 'host' ? this.recv(m) : this.net?.send(c, m)), all: (m) => { this.recv(m); this.net?.all(m); }, fast: (m, net) => { this.recv(m); if (net) this.net?.fast(m); } });
-      this.room.onKeep = (look) => ui.keep?.(look); this.room.onGuest = () => ui.guest?.(); this.room.onKick = (c) => setTimeout(() => this.net?.drop(c), 400);
+      this.room.onKeep = (look) => ui.keep?.(look); this.room.onGuest = () => ui.guest?.(); this.room.onOld = () => ui.stale?.(); this.room.onKick = (c) => setTimeout(() => this.net?.drop(c), 400);
       if (kind === 'host') this.open(o.code);
       this.stop = ticker(() => { if (performance.now() - (this.at ?? 0) > 100) this.room.tick(); }); // обычно игру двигает step() вместе с кадром, а часы подхватывают, когда вкладка свёрнута
       this.room.handle('host', { t: 'hi' });
     }
   }
   open(code = newCode()) { this.code = code; this.net = new HostNet(code, { msg: (c, m) => this.room.handle(c, m), leave: (c) => this.room.leave(c), state: (s) => this.ui.state(s), mode: () => this.ui.link?.() }); }
+  hi() { this.net.send({ t: 'hi', v: VERSION, again: !!this.hello }); }
   get host() { return this.kind !== 'guest'; }
   cmd(m) { if (this.room) this.room.handle('host', m); else this.net.send(m); }
   join(slot, look, keep) { this.joined.set(slot, look); this.cmd({ t: 'join', slot, look, keep }); }
@@ -44,9 +45,10 @@ export class Session {
 
   recv(m) {
     if (this.dead || !m || typeof m !== 'object') return;
+    if (m.r !== undefined && m.t !== 's') this.rev = m.t === 'welcome' || m.r === this.rev + 1 ? m.r : -1; // -1: сообщение потерялось
     switch (m.t) {
-      case 's': return this.snap(m);
-      case 'welcome': if (m.v !== VERSION) return this.ui.old?.(); this.me = m.you; this.hello = true; this.setRoster(m.roster); this.setPlayers(m.list); this.setPhase(m); for (const [slot, look] of this.joined) this.cmd({ t: 'join', slot, look }); return this.ui.state('welcome');
+      case 's': if (this.hello && !this.host) this.whole(m.r); return this.snap(m);
+      case 'welcome': if (m.v !== VERSION) return this.ui.old?.(); this.me = m.you; this.hello = true; this.okAt = performance.now(); this.setRoster(m.roster); this.setPlayers(m.list); this.setPhase(m); for (const [slot, look] of this.joined) this.cmd({ t: 'join', slot, look }); return this.ui.state('welcome');
       case 'players': if (this.phase) this.phase.bots = m.bots; return this.setPlayers(m.list);
       case 'phase': return this.setPhase(m);
       case 'roster': return this.setRoster(m.list);
@@ -55,6 +57,11 @@ export class Session {
       case 'full': case 'taken': this.joined.delete(m.slot); return this.ui[m.t](m);
       case 'kicked': return this.ui.kicked();
     }
+  }
+  /** всё ли главное дошло; если полторы секунды нет, просим хозяина повторить */
+  whole(r) {
+    const now = performance.now();
+    if (r === this.rev && [...this.joined.keys()].every((k) => this.mine(k))) this.okAt = now; else if (now - this.okAt > 1500) { this.okAt = now; this.hi(); }
   }
   setRoster(list) { this.rosterRaw = Array.isArray(list) ? list.slice(0, 60) : []; this.roster = this.rosterRaw.map((l) => this.look(l)); this.ui.roster(); }
   setPlayers(list) {
@@ -118,7 +125,7 @@ export class Session {
       if (can) for (const a of inp) {
         const me = this.mine(a[0]); let p = this.pred.find((q) => q.id === me?.id); if (!me) continue;
         if (!p) { const s = this.snaps[this.snaps.length - 1]?.map.get(me.id); if (!s) continue; p = { ...(this.mode.spawn ?? spawnBody)(this.w, s[1], 0, s[3], s[4]), id: me.id, hist: [], ox: 0, oy: 0, oz: 0, n: a[4] }; p.b.setTranslation({ x: s[1], y: s[2], z: s[3] }, true); this.pred.push(p); }
-        const press = a[4] > p.n; p.n = a[4]; const inpt = run ? { x: a[2], z: a[3], press } : { x: 0, z: 0, press: false }; if (this.mode.dp) dash(p, inpt, this.mode.dp); if (this.mode.control) this.mode.control(this.w, p, inpt, DT); else walk(this.w, p, inpt, DT, run ? this.mode.walk ?? WALK : { ...WALK, jump: 0 });
+        const press = a[4] > p.n; p.n = a[4]; const fin = this.g.lp?.[this.phase.ids?.indexOf(me.id)]?.[2]; /* доехал: хозяин руль уже не слушает, и мы не слушаем */ const inpt = run && !fin ? { x: a[2], z: a[3], press } : { x: 0, z: 0, press: false }; if (this.mode.dp) dash(p, inpt, this.mode.dp); if (this.mode.control) this.mode.control(this.w, p, inpt, DT); else walk(this.w, p, inpt, DT, run ? this.mode.walk ?? WALK : { ...WALK, jump: 0 });
       }
       this.room?.tick(); this.w?.step(); if (can) for (const p of this.pred) { const t = p.b.translation(), v = p.b.linvel(); p.hist.push([this.seq, t.x, t.y, t.z, v.x, v.y, v.z, p.yaw]); if (p.hist.length > 150) p.hist.shift(); }
     }

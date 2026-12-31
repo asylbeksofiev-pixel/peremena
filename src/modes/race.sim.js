@@ -43,31 +43,31 @@ export function drive(ph, p, inp, dt) {
 }
 export default {
   id: 'race', name: 'Гонки', rule: 'Проедь три круга раньше остальных.',
-  how: ['Синие стрелки на дороге разгоняют.', 'Нитро заряжается 5 секунд, береги его для прямых.'], act: 'Нитро', time: 240, raw: true, control: drive, spawn: spawnCar,
+  how: ['Синие стрелки на дороге разгоняют.', 'Нитро заряжается 5 секунд, береги его для прямых.', 'Когда первый финиширует, у остальных будет 45 секунд.'], act: 'Нитро', time: 240, raw: true, control: drive, spawn: spawnCar,
   cam: { chase: true, pos: [0, 40, 24], look: [0, 0, 1], fov: 46 },
   arena(ph) {
     ph.box(0, -0.5, 40, 200, 1, 150);
     for (const s of [-1, 1]) for (let i = 0; i < N; i += 2) { const [ax, az] = edge(i, s, HALF + 0.45), [bx, bz] = edge(i + 2, s, HALF + 0.45), l = Math.hypot(bx - ax, bz - az); if (l > 0.05) ph.box((ax + bx) / 2, 0.6, (az + bz) / 2, 0.7, 1.6, l + 0.35, { ry: Math.atan2(bx - ax, bz - az), f: 0.1, e: 0.25 }); }
   },
   start(g) {
-    g.ps.forEach((p, i) => { const k = N - 3 - (i >> 1) * 3, [x, z] = edge(k, i % 2 ? 0.45 : -0.45), t = TRACK[k]; g.put(p, x, 0, z, Math.atan2(t.tx, t.tz)); p.k = k; p.lap = 0; p.ai.off = (g.rnd() - 0.5) * 1.1; });
+    g.ps.forEach((p, i) => { const k = N - 3 - (i >> 1) * 3, [x, z] = edge(k, i % 2 ? 0.45 : -0.45), t = TRACK[k]; g.put(p, x, 0, z, Math.atan2(t.tx, t.tz)); p.k = k; p.lap = 0; p.ai.off = (g.rnd() - 0.5) * 1.1; p.ai.sk = 0.84 + g.rnd() * 0.14; });
   },
   tick(g, dt) {
     const at = (p) => p.lap * N + p.k, best = Math.max(...g.live.filter((p) => !p.pl.bot).map(at), -1e9);
     for (const p of g.live) {
-      if (p.pl.bot && best > -1e8) p.pace = clamp(1 - (at(p) - best) / 500, 0.88, 1.05); // боты держатся рядом с людьми, а не уезжают на полкруга
+      if (p.pl.bot && best > -1e8) p.pace = clamp(p.ai.sk + (best - at(p)) / 260, 0.62, 1.05); // боты держатся рядом с людьми, а не уезжают на полкруга
       drive(g.ph, p, p.done ? { x: 0, z: 0, press: false } : p.inp, dt);
       if (p.fire) { p.fire = false; g.ev('nitro', { id: p.id }); }
       const t = p.b.translation(); let b = p.k, d = 1e9;
       for (let q = -5; q <= 7; q++) { const i = (p.k + q + N) % N, e = (TRACK[i].x - t.x) ** 2 + (TRACK[i].z - t.z) ** 2; if (e < d) { d = e; b = i; } }
-      if (p.k > N * 0.85 && b < N * 0.15) { p.lap++; if (p.lap > LAPS && !p.done) { p.done = g.t; g.st.end ??= g.t + 20; g.ev('lap', { id: p.id, fin: 1 }); } else if (p.lap > 1) g.ev('lap', { id: p.id, n: p.lap }); }
+      if (p.k > N * 0.85 && b < N * 0.15) { p.lap++; if (p.lap > LAPS && !p.done) { p.done = g.t; g.st.end ??= g.t + 45; g.ev('lap', { id: p.id, fin: 1 }); } else if (p.lap > 1) g.ev('lap', { id: p.id, n: p.lap }); }
       else if (p.k < N * 0.15 && b > N * 0.85) p.lap--;
       p.k = b; p.score = clamp(p.lap, 1, LAPS);
     }
     const run = g.live.filter((p) => !p.done), man = run.some((p) => !p.pl.bot);
     if (!run.length || g.t > (g.st.end ?? this.time) || (g.st.end && !man)) g.finish((p) => (p.done ? 1e6 - p.done : p.lap * N + p.k), (p) => (p.done ? p.done.toFixed(1) + ' с' : 'круг ' + clamp(p.lap, 1, LAPS)));
   },
-  snap: (g) => ({ lp: g.ps.map((p) => [clamp(p.lap, 0, LAPS), p.k, p.done ? 1 : 0]) }),
+  snap: (g) => ({ lp: g.ps.map((p) => [clamp(p.lap, 0, LAPS), p.k, p.done ? +p.done.toFixed(2) : 0]), end: g.st.end ?? 0 }),
   bot(g, p) {
     const t = p.b.translation(), v = p.b.linvel(), sp = Math.hypot(v.x, v.z), look = 5 + Math.round(sp * 0.42), [x, z] = edge(p.k + look, p.ai.off), yaw = yawOf(p.b);
     const d = wrap(Math.atan2(x - t.x, z - t.z) - yaw); let r = 1e9; for (let k = 2; k < 4 + sp * 0.9; k += 3) r = Math.min(r, bend((p.k + k) % N).r); const safe = Math.sqrt(r * 21);

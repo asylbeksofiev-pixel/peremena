@@ -131,7 +131,7 @@ export class Engine {
   }
   setQ(q) { this.auto = q === 'auto'; localStorage.setItem('prmn-q', q); if (!this.auto) { this.q = +q; this.scale = 1; this.build(); this.fitShadow(true); this.onq?.(); } }
   /** два игрока за одним ноутбуком: экран пополам, у каждого своя камера */
-  split(on) { if (!!this.pair === on) return; this.pair = on ? [0, 1].map(() => new THREE.PerspectiveCamera(60, 1, 0.15, 400)) : null; this.slots = [{}, {}]; this.slot = 0; this.size(); }
+  split(on) { if (!!this.pair === on) return; this.pair = on ? [0, 1].map(() => new THREE.PerspectiveCamera(60, 1, 0.15, 400)) : null; for (const s of this.slots) s.kept?.dispose(); this.slots = [{}, {}]; this.slot = 0; this.size(); }
   size() {
     const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio, [1, 1, 1.75][this.q]) * this.scale;
     this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.comp.setPixelRatio(pr); this.comp.setSize(this.pair ? Math.floor(w / 2) : w, h); for (const c of this.pair ?? []) { c.aspect = w / 2 / h; c.updateProjectionMatrix(); } this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fin.uniforms.uAsp.value = (this.pair ? w / 2 : w) / h;

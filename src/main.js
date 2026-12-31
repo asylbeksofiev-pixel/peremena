@@ -88,20 +88,20 @@ function camera(dt) {
   else { cam.pos.lerp(A, follow || m.cam.chase || c.side ? Math.min(1, rate * 1.6) : rate); cam.look.lerp(B, follow || m.cam.chase || c.side ? Math.min(1, rate * 2.2) : rate); cam.fov += (fov - cam.fov) * rate; }
   if (!hard) cam.mix = 0.45; cam.snap = false; const q = eng.cam; q.position.copy(cam.pos); q.up.set(0, top ? 0 : 1, top ? -1 : 0); /* строго сверху «верх экрана» задаём сами, иначе вид проворачивается от малейшего сдвига */ q.lookAt(cam.look); if (Math.abs(q.fov - cam.fov) > 0.02) { q.fov = cam.fov; q.updateProjectionMatrix(); }
 }
-const turn = (r) => { const y = behind(view) ? look.yaw : 0, s = Math.sin(y), k = Math.cos(y); return { x: r.x * k + r.z * s, z: -r.x * s + r.z * k }; };
+const turn = (r) => { const y = view && behind(view) ? look.yaw : 0, s = Math.sin(y), k = Math.cos(y); return { x: r.x * k + r.z * s, z: -r.x * s + r.z * k }; };
 
 // ---------- связь с комнатой
 const handlers = () => ({
   old: () => api.leave('У вас разные версии игры. Обновите страницу на обоих устройствах.'), state: (s) => ui.net(s, api), link: () => ui.link(api), phase: (m, fresh) => { if (fresh) show(S); ui.phase(m, fresh, api); }, players: () => ui.players(api), roster: () => ui.roster(api),
-  ev: (m) => { view?.ev(m); }, dress: (p) => view?.actors.get(p.id)?.dress?.(view.v.look?.(p) ?? p.look), joined: (p) => { if (S?.hello && !p.bot) play('join'); }, left: (p) => view?.left(p), kicked: () => api.leave('Тебя убрали из комнаты'), full: (m) => (S.kind === 'guest' && !m.slot ? api.leave('В комнате уже 8 человек.') : ui.toast('В комнате уже 8 человек')), taken: (m) => ui.taken(m), guest: () => ui.toast('Кто-то вошёл по коду и выбирает себя'), keep: (l) => ui.keep(l, api),
+  ev: (m) => { view?.ev(m); }, dress: (p) => view?.actors.get(p.id)?.dress?.(view.v.look?.(p) ?? p.look), joined: (p) => { if (S?.hello && !p.bot) play('join'); }, left: (p) => view?.left(p), kicked: () => api.leave('Тебя убрали из комнаты'), full: (m) => (S.kind === 'guest' && !m.slot ? api.leave('В комнате уже 8 человек.') : ui.toast('В комнате уже 8 человек')), taken: (m) => ui.taken(m), guest: () => ui.toast('Кто-то вошёл по коду и выбирает себя'), stale: () => ui.toast('У друга открыта старая версия игры. Пусть обновит страницу.'), keep: (l) => ui.keep(l, api),
 });
 function startDemo() { S?.close(); const h = { state() {}, link() {}, phase: (m, f) => f && show(S), players() {}, roster() {}, ev() {}, left: (p) => view?.left(p) }; S = new Session('solo', h); S.begin(); S.kind = 'demo'; S.room.setBots(6); }
 export const api = {
   get s() { return S; }, eng: () => eng, get view() { return view; }, portrait: (l, cb) => port.get(l, cb),
   open(kind, code) { const old = S; S = null; old?.close(); view?.dispose(); view = null; S = new Session(kind, handlers(), { code }); S.begin(); },
   leave(msg) { startDemo(); ui.home(api, msg); },
-  stage(on) { if (on && !pick) { pick = stage(eng); } if (!on && pick) { const p = pick; pick = null; p.av?.dispose(); dispose(p.scene); if (view) { eng.mood(view.scene, VIEWS[view.mode.id].mood); cam.snap = true; } } return pick; },
-  camera() { const c = view?.mode.cam; if (!c || c.follow || c.side || c.chase) return; camMode = (camMode + 1) % 3; cam.snap = false; ui.toast(['Камера: общий вид', 'Камера: за спиной', 'Камера: сверху'][camMode]); },
+  stage(on) { if (on && !pick) { eng.split(false); document.body.classList.remove('split'); pick = stage(eng); } if (!on && pick) { const p = pick; pick = null; p.av?.dispose(); dispose(p.scene); if (view) { eng.mood(view.scene, VIEWS[view.mode.id].mood); cam.snap = true; } } return pick; },
+  camera() { const c = view?.mode.cam; if (!c || c.follow || c.side || c.chase || view.mode.flat) return; camMode = (camMode + 1) % 3; cam.snap = false; ui.toast(['Камера: общий вид', 'Камера: за спиной', 'Камера: сверху'][camMode]); },
   dance() { S?.cmd({ t: 'dance', slot: 0 }); },
 };
 
