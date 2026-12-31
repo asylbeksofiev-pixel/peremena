@@ -1,7 +1,8 @@
 import { WALK, walk, dash, dashHits, clamp } from '../sim/phys.js';
 export const W = 18, D = 12, KINDS = { b: 1, g: 3, o: -2 }; // булочка, золотая, лук
 export default {
-  id: 'buns', name: 'Булочки', rule: 'Лови булочки, золотая даёт три. Лук отнимает две.', act: 'Рывок', dp: 9, time: 50, walk: { ...WALK, jump: 0 },
+  id: 'buns', name: 'Булочки', rule: 'Собери больше булочек, чем другие, за 50 секунд.',
+  how: ['Обычная булочка даёт 1 очко, золотая 3.', 'Лук отнимает 2 очка, обходи его.', 'Врежься рывком: соперник выронит две булочки.'], act: 'Рывок', dp: 9, time: 50, walk: { ...WALK, jump: 0 },
   cam: { pos: [0, 13.2, 12.8], look: [0, 0, 0.7], fov: 43 },
   arena(ph) {
     ph.box(0, -0.5, 0, W + 8, 1, D + 8);

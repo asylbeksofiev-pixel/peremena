@@ -13,6 +13,7 @@ export const BENCHES = [[-23.5, 4, Math.PI / 2], [-23.5, 8, Math.PI / 2], [23.5,
 export const BARS = { x: 21, z: 10 }; // турники
 export const GOAL = { x: -14, z: 17 };
 
+const HOLD = 2; // секунды в круге до старта
 const STEPS = [[0, 1.34], [-2.1, 0.94], [2.1, 0.64]]; // пьедестал: место и высота
 export default {
   id: 'hub', walk: WALK, cam: { follow: true },
@@ -70,10 +71,10 @@ export default {
       if (k >= 0) votes[k]++;
     }
     const need = Math.floor(humans.length / 2) + 1, best = votes.findIndex((v) => v >= need && humans.length);
-    if (best >= 0 && best === g.st.pick) { g.st.hold += dt; if (g.st.hold > 3) { g.st.hold = 0; g.want(best); } } else { g.st.pick = best; g.st.hold = 0; }
+    if (best >= 0 && best === g.st.pick) { g.st.hold += dt; if (g.st.hold > HOLD) { g.st.hold = 0; g.want(best); } } else { g.st.pick = best; g.st.hold = 0; }
     g.st.votes = votes; g.st.need = need;
   },
-  snap: (g) => ({ v: g.st.votes, pk: g.st.pick, hl: g.st.hold ? +clamp(g.st.hold / 3, 0, 1).toFixed(2) : 0, need: g.st.need }),
+  snap: (g) => ({ v: g.st.votes, pk: g.st.pick, hl: g.st.hold ? +clamp(g.st.hold / HOLD, 0, 1).toFixed(2) : 0, need: g.st.need }),
   // боты гуляют, поворачиваются к людям, иногда прыгают
   bot(g, p, dt) {
     if (g.podium) return { x: 0, z: 0, press: g.rnd() < (g.podium[0] === p.id ? 0.02 : 0.004) }; // победитель прыгает от радости

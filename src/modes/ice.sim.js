@@ -6,7 +6,8 @@ export const TILES = (() => {
   return a;
 })();
 export default {
-  id: 'ice', name: 'Тонкий лёд', rule: 'Не стой на месте: лёд под тобой трескается.', rounds: 2, act: 'Прыжок', time: 80, walk: { ...WALK, speed: 6.4, acc: 17, air: 9, jump: 8 },
+  id: 'ice', name: 'Тонкий лёд', rule: 'Не провались под лёд. Побеждает тот, кто продержится дольше.',
+  how: ['Не стой на месте: на третьей трещине плитка падает.', 'Через дыру можно перепрыгнуть.', 'Потом лёд начнёт лопаться и сам.'], rounds: 2, act: 'Прыжок', time: 80, walk: { ...WALK, speed: 6.4, acc: 17, air: 9, jump: 8 },
   cam: { pos: [0, 14.5, 13.5], look: [0, 0, 0.9], fov: 44 },
   arena(ph) {
     TILES.forEach(([x, z], i) => {

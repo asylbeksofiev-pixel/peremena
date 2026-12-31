@@ -11,27 +11,38 @@ const phone = matchMedia('(pointer: coarse)').matches, half = (t) => { if (!phon
 const load = (name, tag) => {
   const k = name + tag; if (texs.has(k)) return texs.get(k);
   let done; wait.push(new Promise((r) => (done = r)));
-  const t = TL.load(`assets/tex/${name}_${tag}.webp`, (t) => { half(t); done(); }, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 6; if (tag === 'd') t.colorSpace = THREE.SRGBColorSpace; texs.set(k, t); return t;
+  const t = TL.load(`assets/tex/${name}_${tag}.webp`, (t) => { half(t); done(); }, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tag === 'd' ? 4 : 2; if (tag === 'd') t.colorSpace = THREE.SRGBColorSpace; texs.set(k, t); return t;
 };
 const SIZE = { asphalt: 3, road: 3, brick: 1.6, plaster: 2.5, grass: 2.4, pavers: 2, concrete: 3, floor: 2.2, tatami: 1.9, track: 1.6, planks: 1.6, tiles: 2.4, iron: 1.6, metal: 2.2, cloth: 0.5, denim: 0.5, snow: 3, bark: 1 };
 const NORM = { planks: [4, 4.4, 5.2], plaster: [1.55, 1.7, 1.75], tiles: [2.3, 2.6, 2.7], concrete: [1.8, 2, 2.6], snow: [1.8, 1.8, 1.8] }; // выравнивает тёмные фото, чтобы заданный цвет был настоящим цветом
 const mats = new Map();
+const cuts = new Map();
+/** та же картинка с другим шагом плитки. version, а не needsUpdate: иначе картинка уходила бы в видеопамять заново при каждой копии */
+const sized = (t, size) => { if (size === 1) return t; const k = t.uuid + size; if (!cuts.has(k)) { const c = t.clone(); c.repeat.setScalar(1 / size); c.version = 1; cuts.set(k, c); } return cuts.get(k); };
+/** готовая картинка с плавными пятнами: в шейдере один взгляд в неё вместо десятков синусов на каждую точку */
+let spotsT; const spots = () => { if (spotsT) return spotsT; const n = 256, r = rng(5), d = new Uint8Array(n * n * 4); for (const [ch, cell] of [[0, 32], [1, 32], [2, 32]]) { const k = n / cell, g = Float32Array.from({ length: k * k }, () => r()); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / cell, v = y / cell, i = u | 0, j = v | 0, e = (t) => t * t * (3 - 2 * t), a = e(u - i), b = e(v - j), q = (p, w) => g[(w % k) * k + (p % k)]; d[(y * n + x) * 4 + ch] = 255 * ((q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b); } } spotsT = new THREE.DataTexture(d, n, n); spotsT.wrapS = spotsT.wrapT = THREE.RepeatWrapping; spotsT.magFilter = THREE.LinearFilter; spotsT.minFilter = THREE.LinearMipmapLinearFilter; spotsT.generateMipmaps = true; spotsT.needsUpdate = true; return spotsT; };
 /** материал с фактурой: цвет, рельеф, шероховатость, затенение щелей. UV у деталей в метрах, размер берётся из SIZE */
 export function mat(name, o = {}) {
   const key = name + JSON.stringify(o); if (mats.has(key)) return mats.get(key);
-  const { size = SIZE[name], n = 1, gain = 1, phys, macro, ...rest } = o, blend = ['asphalt', 'grass', 'snow', 'road', 'concrete'].includes(name) && macro !== false, one = (t) => { if (size === 1) return t; const c = t.clone(); c.repeat.setScalar(1 / size); c.needsUpdate = true; t.userData.copies ??= []; t.userData.copies.push(c); return c; };
+  const { size = SIZE[name], n = 1, gain = 1, phys, macro, ...rest } = o, blend = ['asphalt', 'grass', 'snow', 'road', 'concrete'].includes(name) && macro !== false, one = (t) => sized(t, size);
   const M = phys ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial, arm = one(load(name, 'a'));
   const m = new M({ map: one(load(name, 'd')), normalMap: one(load(name, 'n')), roughnessMap: arm, aoMap: arm, metalnessMap: ['iron', 'metal'].includes(name) ? arm : null, metalness: ['iron', 'metal'].includes(name) ? 1 : 0, roughness: 1, vertexColors: true, ...rest });
   m.normalScale.setScalar(n); if (gain !== 1) m.color.multiplyScalar(gain); if (NORM[name]) { const [r, g, b] = NORM[name]; m.color.r *= r; m.color.g *= g; m.color.b *= b; } m.userData.keep = true;
-  patch(m, macro === false ? null : (s) => { // крупные пятна поверх повторяющейся плитки: повтор не виден
+  patch(m, macro === false ? null : (s) => { s.uniforms.uSpots = { value: spots() }; // крупные пятна поверх повторяющейся плитки: повтор не виден
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 q = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n q = instanceMatrix * q;\n#endif\n vWp = (modelMatrix * q).xyz; }');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp; float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 p = vWp.xz + vWp.y * 0.7; float a = vn(p * 0.23) * 0.6 + vn(p * 0.71 + 7.0) * 0.4; ' + (blend ? 'vec3 t2 = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.61 + 0.37).rgb * diffuse; diffuseColor.rgb = mix(diffuseColor.rgb, t2, smoothstep(0.35, 0.65, vn(p * 0.37 + 11.0)) * 0.85); ' : '') + 'diffuseColor.rgb *= 0.78 + 0.44 * a; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp; uniform sampler2D uSpots;`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 p = vWp.xz + vWp.y * 0.7; float a = texture2D(uSpots, p * 0.02875).r * 0.6 + texture2D(uSpots, p * 0.08875 + 0.3).g * 0.4; ' + (blend ? 'vec3 t2 = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.61 + 0.37).rgb * diffuse; diffuseColor.rgb = mix(diffuseColor.rgb, t2, smoothstep(0.35, 0.65, texture2D(uSpots, p * 0.04625 + 0.6).b) * 0.85); ' : '') + 'diffuseColor.rgb *= 0.78 + 0.44 * a; }');
   }, macro === false ? 'fog' : blend ? 'macro2' : 'macro');
   mats.set(key, m); return m;
 }
 /** однотонный материал */
-export const flat = (color, o = {}) => { const key = 'flat' + color + JSON.stringify(o); if (mats.has(key)) return mats.get(key); const { phys, ...rest } = o, m = new (phys ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ color, roughness: 0.6, vertexColors: !rest.transparent, ...rest }); if (rest.emissive) m.emissive = new THREE.Color(rest.emissive); m.userData.keep = true; mats.set(key, patch(m)); return m; };
+export const flat = (color, o = {}) => { const key = 'flat' + color + JSON.stringify(o); if (mats.has(key)) return mats.get(key); const { phys, ...rest } = o, m = new (phys ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ color, roughness: 0.6, vertexColors: !rest.transparent, ...rest }); if (rest.emissive) m.emissive = new THREE.Color(rest.emissive); m.userData.keep = true; if (Object.keys(rest).every((k) => FLAT.has(k))) { const c = m.color.clone(), e = m.emissiveIntensity * (rest.emissive ? 1 : 0); if (e) c.copy(m.emissive); m.userData.flat = { c, r: m.roughness * (phys ? 0.75 : 1), m: m.metalness, e }; } mats.set(key, patch(m)); return m; };
+const FLAT = new Set(['roughness', 'metalness', 'emissive', 'emissiveIntensity', 'clearcoat', 'clearcoatRoughness']);
+/** все однотонные детали рисуются одним материалом: цвет, шероховатость, металл и свечение лежат в вершинах */
+let paintM; export const paint = () => (paintM ??= patch(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1 }), { userData: { keep: true } }), (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pbr; varying vec3 vPbr;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vPbr = pbr;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPbr;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPbr.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPbr.y;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vPbr.z;');
+}, 'paint'));
 export const glow = (color, k = 2.5, o = {}) => patch(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), ...o }));
 
 export function canvasTex(w, h, draw, o = {}) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (!o.linear) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 6; t.userData.own = !o.keep; if (o.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
@@ -41,19 +52,19 @@ export function canvasTex(w, h, draw, o = {}) { const c = document.createElement
 export function meters(g) { const p = g.attributes.position, n = g.attributes.normal, u = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); if (ay > ax && ay > az) { u[i * 2] = p.getX(i); u[i * 2 + 1] = p.getZ(i); } else if (ax > az) { u[i * 2] = p.getZ(i); u[i * 2 + 1] = p.getY(i); } else { u[i * 2] = p.getX(i); u[i * 2 + 1] = p.getY(i); } } g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); return g; }
 export const box = (w, h, d, r = 0) => (r ? new THREE.RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d));
 export const cyl = (a, b, h, n = 16) => new THREE.CylinderGeometry(a, b, h, n);
-const tint = new THREE.Color();
+const tint = new THREE.Color(), boxes = new Map(), sameBox = (w, h, d, r = 0) => { const k = [w, h, d, r].map((v) => v.toFixed(3)).join(); if (!boxes.has(k)) { if (boxes.size > 900) boxes.clear(); boxes.set(k, box(w, h, d, r)); } return boxes.get(k); };
 /** копит детали и склеивает по материалам: сотни деталей рисуются несколькими вызовами */
 export class Batch {
   constructor() { this.m = new Map(); }
   /** ao: затемнение книзу, как грязь и тень у основания */
   add(material, geo, m4, o = {}) {
-    let g = geo.index ? geo.toNonIndexed() : geo.clone(); if (m4) g.applyMatrix4(m4); if (!o.uv) meters(g);
+    const f = material.userData.flat; if (f) material = paint(); let g = geo.index ? geo.toNonIndexed() : geo.clone(); if (m4) g.applyMatrix4(m4); if (!o.uv) meters(g);
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-    const n = g.attributes.position.count, c = new Float32Array(n * 3); tint.set(o.c ?? '#fff'); g.computeBoundingBox(); const y0 = g.boundingBox.min.y, h = Math.max(0.01, g.boundingBox.max.y - y0);
+    const n = g.attributes.position.count, c = new Float32Array(n * 3); tint.set(o.c ?? '#fff'); if (f) { tint.multiply(f.c); const q = new Float32Array(n * 3); for (let i = 0; i < n; i++) { q[i * 3] = f.r; q[i * 3 + 1] = f.m; q[i * 3 + 2] = f.e; } g.setAttribute('pbr', new THREE.BufferAttribute(q, 3)); } g.computeBoundingBox(); const y0 = g.boundingBox.min.y, h = Math.max(0.01, g.boundingBox.max.y - y0);
     for (let i = 0; i < n; i++) { const k = o.ao ? 1 - o.ao * (1 - Math.min(1, (g.attributes.position.getY(i) - y0) / Math.min(h, o.aoH ?? h))) : 1; c[i * 3] = tint.r * k; c[i * 3 + 1] = tint.g * k; c[i * 3 + 2] = tint.b * k; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const id = material.uuid + (o.noCast ? 'n' : ''); if (!this.m.has(id)) this.m.set(id, { material, list: [], cast: !o.noCast }); this.m.get(id).list.push(g); return this;
   }
-  box(material, x, y, z, w, h, d, o = {}) { return this.add(material, box(w, h, d, o.r), M4(x, y, z, o.ry, 1, o.rx, o.rz), o); }
+  box(material, x, y, z, w, h, d, o = {}) { return this.add(material, sameBox(w, h, d, o.r), M4(x, y, z, o.ry, 1, o.rx, o.rz), o); }
   build(parent) { const out = []; for (const { material, list, cast } of this.m.values()) { const q = new THREE.Mesh(THREE.mergeGeometries(list), material); q.castShadow = cast; q.receiveShadow = true; parent.add(q); out.push(q); list.forEach((g) => g.dispose()); } this.m.clear(); return out; }
 }
 /** plane и ящики без склейки получают белые цвета вершин, иначе материал с vertexColors чёрный */
@@ -63,9 +74,11 @@ export function ground(parent, material, w, d, y = 0, x = 0, z = 0) { const g = 
 export function inst(parent, geo, material, list, o = {}) { const q = new THREE.InstancedMesh(white(geo), material, Math.max(1, list.length)); list.forEach((m, i) => q.setMatrixAt(i, m)); q.count = list.length; q.castShadow = o.cast ?? true; q.receiveShadow = o.receive ?? true; if (o.colors) o.colors.forEach((c, i) => q.setColorAt(i, tint.set(c))); q.computeBoundingSphere(); parent.add(q); return q; }
 
 // ---------- модели (Poly Haven, CC0)
+/** в файле football.glb лежат два мяча рядом: оставляем правый и поправляем габариты */
+function half1(geo, bb) { const p = geo.attributes.position, x = (bb.min.x + bb.max.x) / 2, idx = geo.index.array, out = []; for (let i = 0; i < idx.length; i += 3) if (p.getX(idx[i]) > x) out.push(idx[i], idx[i + 1], idx[i + 2]); geo.setIndex(out); bb.makeEmpty(); const v = V(); for (const i of out) bb.expandByPoint(v.fromBufferAttribute(p, i)); }
 const models = new Map(), GL = new THREE.GLTFLoader();
 export function model(name) {
-  if (!models.has(name)) { const p = GL.loadAsync(`assets/models/${name}.glb`).then((g) => { const parts = []; g.scene.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g.scene); g.scene.traverse((o) => { if (!o.isMesh) return; const geo = o.geometry.clone(); for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.normalized || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) f[i * a.itemSize + j] = a.getComponent(i, j); geo.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } } geo.applyMatrix4(o.matrixWorld); geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.userData.keep = true; const m = o.material; m.userData.keep = true; if (m.transparent || m.alphaTest) { m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide; } patch(m); parts.push({ geo, m }); }); return { parts, size: bb.getSize(V()) }; }); models.set(name, p); wait.push(p.catch(() => 0)); }
+  if (!models.has(name)) { const p = GL.loadAsync(`assets/models/${name}.glb`).then((g) => { const parts = []; g.scene.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g.scene); g.scene.traverse((o) => { if (!o.isMesh) return; const geo = o.geometry.clone(); for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.normalized || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) f[i * a.itemSize + j] = a.getComponent(i, j); geo.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } } geo.applyMatrix4(o.matrixWorld); if (name === 'football') half1(geo, bb); geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.userData.keep = true; const m = o.material; m.userData.keep = true; if (m.transparent || m.alphaTest) { m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide; } patch(m); parts.push({ geo, m }); }); return { parts, size: bb.getSize(V()) }; }); models.set(name, p); wait.push(p.catch(() => 0)); }
   return models.get(name);
 }
 const baked = new Map();

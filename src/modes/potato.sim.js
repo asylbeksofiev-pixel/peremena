@@ -2,7 +2,8 @@ import { WALK, walk, dash, dashHits, knock, clamp } from '../sim/phys.js';
 export const W = 18, D = 12;
 export const DESKS = [-5.6, 0, 5.6].flatMap((x) => [-3.3, 0.4, 4.1].map((z) => [x, z])).filter(([x, z]) => x || z !== 0.4);
 export default {
-  id: 'potato', name: 'Горячая картошка', rule: 'Коснись другого, чтобы отдать картошку, пока не лопнула.', act: 'Рывок', dp: 9, time: 120, walk: { ...WALK, jump: 0 },
+  id: 'potato', name: 'Горячая картошка', rule: 'Не останься с картошкой в руках, когда она лопнет.',
+  how: ['Картошка у тебя? Догони любого и коснись: она перейдёт к нему.', 'У кого лопнула, тот выбыл. Последний побеждает.', 'Чем чаще она мигает, тем меньше времени.'], act: 'Рывок', dp: 9, time: 120, walk: { ...WALK, jump: 0 },
   cam: { pos: [0, 13.8, 12.5], look: [0, 0, 0.8], fov: 43 },
   arena(ph) {
     ph.box(0, -0.5, 0, W + 8, 1, D + 8);

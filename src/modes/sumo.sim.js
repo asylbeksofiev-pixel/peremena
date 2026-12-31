@@ -10,7 +10,8 @@ export function sector(id, grow = 0) {
 }
 const COUNT = RINGS[0].n + RINGS[1].n;
 export default {
-  id: 'sumo', name: 'Сумо', rule: 'Вытолкни всех с помоста. Края осыпаются.', rounds: 3, act: 'Рывок', dp: 9.5, time: 80, walk: { ...WALK, jump: 0, speed: 5.4, acc: 34 },
+  id: 'sumo', name: 'Сумо', rule: 'Вытолкни всех с помоста и останься последним.',
+  how: ['Подбеги к сопернику и жми рывок: он отлетит.', 'Упал с помоста: ждёшь следующий раунд.', 'Края помоста осыпаются, держись ближе к середине.'], rounds: 3, act: 'Рывок', dp: 9.5, time: 80, walk: { ...WALK, jump: 0, speed: 5.4, acc: 34 },
   cam: { pos: [0, 11.5, 14.5], look: [0, 0.6, 0.6], fov: 42 },
   arena(ph) {
     ph.box(0, -0.5, 0, 60, 1, 60);

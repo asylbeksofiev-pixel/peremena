@@ -1,6 +1,6 @@
 // Частицы и обломки. Это картинка: на правила игры не влияет, у каждого считается своя.
 import { THREE, U } from './engine.js';
-import { white } from './kit.js';
+import { flat, white } from './kit.js';
 import { LAYER } from '../sim/phys.js';
 const N = 700, V = new THREE.Vector3(), C = new THREE.Color(), rnd = Math.random;
 
@@ -10,7 +10,7 @@ export class Fx {
     const g = (this.g = new THREE.BufferGeometry()), a = (n) => new THREE.BufferAttribute(new Float32Array(N * n), n).setUsage(THREE.DynamicDrawUsage);
     this.p = a(3); this.c = a(4); this.s = a(3); g.setAttribute('position', this.p); g.setAttribute('col', this.c); g.setAttribute('sz', this.s);
     this.v = new Float32Array(N * 3); this.o = Array.from({ length: N }, () => ({ t: 1, life: 0 }));
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: { value: innerHeight } },
+    const m = Fx.m ??= new THREE.ShaderMaterial({ userData: { keep: true }, transparent: true, depthWrite: false, uniforms: { uH: { value: innerHeight } },
       vertexShader: 'attribute vec4 col; attribute vec3 sz; varying vec4 vC; varying vec2 vK; uniform float uH; void main(){ vC = col; vK = sz.yz; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = min(sz.x * uH * projectionMatrix[1][1] * 0.5 / max(0.1, -p.z), 220.0); }',
       fragmentShader: `varying vec4 vC; varying vec2 vK; void main(){ vec2 q = gl_PointCoord - 0.5; float c = cos(vK.y), s = sin(vK.y); q = mat2(c, -s, s, c) * q; float a;
         if (vK.x < 0.5) a = pow(max(0.0, 1.0 - length(q) * 2.0), 1.4); // дым, пыль
@@ -18,6 +18,7 @@ export class Fx {
         else { q.y *= 1.0 + 1.5 * abs(sin(vK.y * 2.3)); a = step(max(abs(q.x), abs(q.y)), 0.34); } // бумажка
         if (a < 0.01) discard; gl_FragColor = vec4(vC.rgb, vC.a * a); }` });
     this.m = m; this.pts = new THREE.Points(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
+    for (const inst of [0, 1]) { const g = white(new THREE.BoxGeometry()), d = inst ? new THREE.InstancedMesh(g, flat('#fff'), 1) : new THREE.Mesh(g, flat('#fff')); d.position.y = -9; d.scale.setScalar(0.01); d.castShadow = d.userData.live = true; d.frustumCulled = false; scene.add(d); } // шейдеры тени собираются с первых кадров, а не при первом обломке
   }
   /** n частиц из точки. kind: 0 дым, 1 капля/искра, 2 бумажка */
   burst(x, y, z, o = {}) {
@@ -33,6 +34,8 @@ export class Fx {
   dust(x, y, z, n = 6, c = '#cdbfa9') { this.burst(x, y + 0.08, z, { n, c, sp: 1.3, up: 0.7, size: 0.42, life: 0.55, a: 0.32, grow: 2.2, drag: 3.5, r: 0.2 }); }
   sparks(x, y, z, n = 12, c = '#ffd27a') { this.burst(x, y, z, { n, c, sp: 6, up: 3.5, size: 0.075, life: 0.45, g: 16, kind: 1, a: 1, drag: 0.6, glow: 3.5, grow: 0.3 }); }
   confetti(x, y, z, n = 60, cols = ['#f2b01e', '#e5484d', '#2f7de1', '#3fa34d', '#f4f1e6']) { this.burst(x, y, z, { n, c: cols, sp: 4.5, up: 9, size: 0.19, life: 2.8, g: 7, drag: 1.4, kind: 2, a: 1, r: 0.5, grow: 1 }); }
+  /** материалы будущих обломков собираются вместе со сценой: иначе первый обломок даёт рывок */
+  warm(geo, ...mats) { for (const m of mats) { const q = new THREE.Mesh(white(geo), m); q.visible = false; this.scene.add(q); } }
   /** настоящий обломок: своё тело в местном мире. desc: форма коллайдера, geo: такая же картинка */
   piece(geo, mat, desc, pos, o = {}) {
     if (this.live.length > 110) this.kill(this.live.shift());
@@ -48,7 +51,7 @@ export class Fx {
     p.needsUpdate = c.needsUpdate = s.needsUpdate = true;
     this.live = this.live.filter((e) => { e.t += dt; const t = e.b.translation(), q = e.b.rotation(); e.m.position.set(t.x, t.y, t.z); e.m.quaternion.set(q.x, q.y, q.z, q.w); const left = e.life - e.t; if (left < 0.5) e.m.scale.setScalar(Math.max(0.001, left * 2) * e.s); if (left <= 0 || t.y < -14) { this.kill(e); return false; } return true; });
   }
-  dispose() { this.live.forEach((e) => this.kill(e)); this.g.dispose(); this.m.dispose(); }
+  dispose() { this.live.forEach((e) => this.kill(e)); this.g.dispose(); }
 }
 /** полоса на полу: следы шин, коньков. Кольцевой буфер четырёхугольников */
 export class Marks {

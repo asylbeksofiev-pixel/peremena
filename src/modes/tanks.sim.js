@@ -24,7 +24,8 @@ export function tread(ph, p, inp, dt) {
   p.b.setLinvel({ x: fx * nf + fz * nr, y: v.y, z: fz * nf - fx * nr }, true); p.on = true;
 }
 export default {
-  id: 'tanks', name: 'Танчики', rule: 'Три попадания, и ты выбыл. Стены из кубиков рушатся.', rounds: 2, act: 'Огонь', time: 110, control: tread, spawn: spawnTank,
+  id: 'tanks', name: 'Танчики', rule: 'Подбей чужие танки и останься последним.',
+  how: ['Танк стреляет туда, куда повёрнут.', 'У каждого три жизни. Стены из кубиков ломаются.', 'От края поля снаряд отскакивает и может попасть в тебя.'], rounds: 2, act: 'Огонь', time: 110, control: tread, spawn: spawnTank,
   cam: { pos: [0, 17, 13], look: [0, 0, 0.6], fov: 44 },
   arena(ph) {
     ph.box(0, -0.5, 0, W + 10, 1, D + 10);

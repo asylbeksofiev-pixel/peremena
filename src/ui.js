@@ -3,6 +3,8 @@ import qrcode from '../vendor/qrcode.js';
 import { LEN, fixCode } from './net.js';
 import { DEFAULT, FACE_MAX, HAIR, TOP, cleanLook } from './sim/look.js';
 import { GAMES, byId } from './modes/index.js';
+import { LAPS, TRACK } from './modes/race.sim.js';
+import { boardSpots } from './modes/hub.sim.js';
 import { iconURL } from './view/common.js';
 import { COLORS } from './view/avatar.js';
 import { bindTouch, input, look as view, touch } from './input.js';
@@ -26,7 +28,7 @@ const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 
 let root, screen, hud, over, modal, toasts, A;
 export function init(api) {
   A = api; root = $('#ui'); hud = h('div#hud', { hidden: true }); over = h('div#over'); screen = h('div#screen'); modal = h('div#modal'); toasts = h('div#toasts', { role: 'status', 'aria-live': 'polite' }); hud.id = 'hud'; over.id = 'over'; screen.id = 'screen'; modal.id = 'modal'; toasts.id = 'toasts'; root.append(hud, over, screen, modal, toasts);
-  input.onKey = (e) => { if (e.code === 'Escape') { if (modal.firstChild) close(); else if (!hud.hidden && !screen.firstChild) settings(); return; } if (screen.firstChild || modal.firstChild) return; if (e.code === 'KeyC') A.camera(); if (e.code === 'KeyF') A.dance(); if (e.code === 'KeyM' && A.s?.host && !hud.hidden) games(); };
+  input.onKey = (e) => { if (e.code === 'Escape') { if (modal.firstChild) close(); else if (!hud.hidden && !screen.firstChild) settings(); return; } if (screen.firstChild || modal.firstChild) return; if (e.code === 'KeyC') A.camera(); if (e.code === 'KeyF') A.dance(); if (e.code === 'KeyH' && !hud.hidden) help(); if (e.code === 'KeyM' && A.s?.host && !hud.hidden) games(); };
   addEventListener('beforeunload', (e) => { if (A.s?.kind === 'host' && [...A.s.players.values()].some((p) => p.conn !== 'host' && !p.bot)) e.preventDefault(); }); buildHud();
 }
 export const invited = () => fixCode(location.hash.slice(1)).length === LEN; // пришёл по ссылке или QR
@@ -37,7 +39,7 @@ export function toast(t) { const e = h('div.toast', t); toasts.append(e); while 
 const set = (...k) => { screen.replaceChildren(...k); root.classList.toggle('menu', k.length > 0); input.block = k.length > 0 || !!modal.firstChild; };
 let back = null; const open = (title, ...k) => { back = document.activeElement; const p = h('section.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', h('h2', title), h('button.x', { type: 'button', 'aria-label': 'Закрыть', onclick: close }, svg('x'))), h('div.body', ...k)); modal.replaceChildren(h('div.veil', { onclick: close }), p); input.block = true; p.querySelector('button:not(.x), input')?.focus({ preventScroll: true }); return p; };
 export function close() { modal.dispatchEvent(new Event('close')); modal.replaceChildren(); input.block = !!screen.firstChild; back?.focus?.({ preventScroll: true }); if (document.activeElement?.tagName === 'BUTTON' && !screen.firstChild) document.activeElement.blur(); }
-const P = { x: 'M5 5l14 14M19 5L5 19', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2', cam: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z', board: 'M4 4h16v11H4zM8 20l2-5M16 20l-2-5M8 8h8M8 11h5', dance: 'M12 3a2 2 0 100 4 2 2 0 000-4M5 6l5 3h4l5-4M10 9v6l-4 6M14 9v5l4 3-1 4', plus: 'M12 5v14M5 12h14', pen: 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4', out: 'M10 4H4v16h6M14 8l4 4-4 4M18 12H9', two: 'M2 7h9v10H2zM13 7h9v10h-9zM5 14h3M16 14h3' };
+const P = { x: 'M5 5l14 14M19 5L5 19', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6', how: 'M9 9a3 3 0 115 2.2c-1.2.9-2 1.5-2 3M12 18v.2', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2', cam: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z', board: 'M4 4h16v11H4zM8 20l2-5M16 20l-2-5M8 8h8M8 11h5', dance: 'M12 3a2 2 0 100 4 2 2 0 000-4M5 6l5 3h4l5-4M10 9v6l-4 6M14 9v5l4 3-1 4', plus: 'M12 5v14M5 12h14', pen: 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4', out: 'M10 4H4v16h6M14 8l4 4-4 4M18 12H9', two: 'M2 7h9v10H2zM13 7h9v10h-9zM5 14h3M16 14h3' };
 function svg(n) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', P[n]); s.append(p); return s; }
 const face = (l, c) => { const i = h('img.face', { alt: '', width: 80, height: 80, draggable: false }); if (c !== undefined) i.style.setProperty('--c', COLORS[c]); A.portrait(l, (u) => (i.src = u)); return i; };
 
@@ -73,7 +75,7 @@ export function who(slot, sel) {
   if (!list.length && !A.s.host) editor(null);
 }
 function sit(l) { const { mine, ...look } = l; A.s.join(slotNow, look, edit === 'keep'); store.set('prmn-last' + slotNow, l.name); if (!A.s.host && !slotNow) store.set('prmn-me', look); input.two = A.s.joined.has(1); enterGame(); }
-function enterGame() { A.stage(false); set(); hud.hidden = false; if (A.s.host) A.s.cmd({ t: 'roster', list: cls }); players(); phase(A.s.phase, false); const tip = () => { if (store.get('prmn-tip', 0)) return; store.set('prmn-tip', 1); toast(touch ? 'Стик слева, кнопка справа, камеру крути пальцем' : 'WASD или стрелки, пробел: прыжок, мышью крути камеру'); }; if (A.s.kind === 'host' && !enterGame.seen) { enterGame.seen = true; invite(); modal.addEventListener('close', tip, { once: true }); } else tip(); }
+function enterGame() { A.stage(false); set(); hud.hidden = false; if (A.s.host) A.s.cmd({ t: 'roster', list: cls }); players(); phase(A.s.phase, false); const tip = () => { if (store.get('prmn-tip', 0)) return; store.set('prmn-tip', 1); toast(touch ? 'Стик слева, кнопка справа, камеру крути пальцем' : 'WASD или стрелки: бег. Камеру крути мышью с зажатой кнопкой.'); }; if (A.s.kind === 'host' && !enterGame.seen) { enterGame.seen = true; invite(); modal.addEventListener('close', tip, { once: true }); } else tip(); }
 /** гость попросил запомнить его в списке */
 export function keep(l) { const i = cls.findIndex((q) => q.name === l.name); if (i >= 0 || cls.length >= 60) return; cls.push({ ...l, id: uid() }); if (store.set('prmn-class', cls)) A.s.cmd({ t: 'roster', list: cls }); }
 /** список или занятые места изменились, пока человек выбирает */
@@ -113,13 +115,13 @@ function klass() {
 }
 
 // ---------- в игре
-const HU = {};
+const HU = {}, SPOTS = boardSpots(GAMES.length);
 function buildHud() {
-  HU.kids = h('ul.kids', { 'aria-label': 'Игроки' }); HU.clock = h('div.clock'); HU.rd = h('div.rd'); HU.code = h('button.codeb', { type: 'button', onclick: () => invite(), 'aria-label': 'Пригласить друзей' }); HU.games = btn('.blue', 'Выбрать игру', () => games()); HU.tip = h('p.tip'); HU.bar = h('div.bar', { hidden: true }, h('i')); HU.big = h('div.bigs');
+  HU.kids = h('ul.kids', { 'aria-label': 'Игроки' }); HU.clock = h('div.clock'); HU.rd = h('div.rd'); HU.code = h('button.codeb', { type: 'button', onclick: () => invite(), 'aria-label': 'Пригласить друзей' }); HU.games = btn('.blue', 'Выбрать игру', () => games()); HU.tip = h('p.tip'); HU.bar = h('div.bar', { hidden: true }, h('i')); HU.big = h('div.bigs'); HU.map = h('canvas.map', { width: 300, height: 260, hidden: true, 'aria-label': 'Карта трассы' });
   HU.cam = h('button.ic', { type: 'button', 'aria-label': 'Камера', title: 'Камера (C)', onclick: () => A.camera() }, svg('cam')); HU.dance = h('button.ic', { type: 'button', 'aria-label': 'Танец', title: 'Танец (F)', onclick: () => A.dance() }, svg('dance'));
   HU.act = h('button.act', { type: 'button', 'aria-label': 'Действие' }, h('span')); const knob = h('i'), stick = h('div.stick', knob); HU.stick = stick; HU.touch = h('div.touch', { hidden: !touch }, stick, HU.act); bindTouch(stick, knob, HU.act);
   hud.addEventListener('click', (e) => e.detail && document.activeElement?.blur()); // иначе пробел снова нажмёт кнопку, а не прыжок
-  hud.append(h('div.left', HU.code, HU.kids), h('div.mid', HU.clock, HU.rd), HU.big, h('div.right', HU.dance, HU.cam, h('button.ic', { type: 'button', 'aria-label': 'Меню', onclick: () => settings() }, svg('gear'))), h('div.foot', HU.tip, HU.games), HU.touch);
+  hud.append(h('div.left', HU.code, HU.kids), h('div.mid', HU.clock, HU.rd), HU.big, h('div.right', h('button.ic', { type: 'button', 'aria-label': 'Как играть', title: 'Как играть (H)', onclick: () => help() }, svg('how')), HU.dance, HU.cam, h('button.ic', { type: 'button', 'aria-label': 'Меню', onclick: () => settings() }, svg('gear')), HU.map), h('div.foot', HU.tip, HU.games), HU.touch);
 }
 export function players() {
   const s = A.s; if (s && $('.who') && !edit && [...busy(slotNow)].join('|') !== takenKey) again(); if (!s || hud.hidden) return; const ph = s.phase, list = [...s.players.values()], ids = ph.ids ?? [], game = ph.mode !== 'hub'; list.sort((a, b) => a.id - b.id);
@@ -129,15 +131,31 @@ export function players() {
 export function link() {
   const s = A.s; if (!s || hud.hidden) return; HU.code.hidden = !s.code; if (s.code) HU.code.replaceChildren(svg('qr'), h('b', s.code)); const relay = s.net && (s.host ? s.net.modes().includes('relay') : s.net.mode === 'relay'); HU.code.classList.toggle('slow', !!relay); HU.code.title = relay ? 'Кто-то подключён через запасной канал: движения чуть с задержкой' : 'Пригласить друзей';
 }
-const CTRL = () => { const m = A.s.mode, two = input.two, mv = m.solo && !m.raw ? '' : m.raw && m.id === 'race' ? 'WASD: руль и газ' : m.raw ? 'A и D: поворот' : 'WASD: бег'; return touch ? '' : [mv, 'Пробел: ' + (m.act ?? 'Прыжок').toLowerCase(), two && 'второй игрок: стрелки и Enter'].filter(Boolean).join(' · '); };
+/** клавиши этой игры: [[клавиши], что делают] */
+const keys = () => {
+  const m = A.s.mode, act = (m.act ?? 'Прыжок').toLowerCase(), mv = m.id === 'race' ? 'газ, тормоз и руль' : m.raw ? 'поворот' : m.solo ? '' : m.id === 'tanks' ? 'ехать' : 'бежать', wide = !m.raw || m.id === 'race';
+  if (touch) return [mv && [['Стик слева'], mv], [['Красная кнопка'], act]].filter(Boolean);
+  return [mv && [wide ? ['W', 'A', 'S', 'D'] : ['A', 'D'], mv], [['Пробел'], act], input.two && [mv ? [wide ? 'Стрелки' : '← →', 'Enter'] : ['Enter'], 'второй игрок'], !input.two && m.cam.follow && [['Мышь'], 'зажми и веди: камера']].filter(Boolean);
+};
+const keyRow = () => h('p.keys', keys().map(([k, t]) => h('span', k.map((q) => h('kbd', q)), t)));
+/** футбол: за кого я и куда бить */
+const side = () => { const s = A.s; if (s.mode.id !== 'ball') return ''; const me = [...s.players.values()].filter((p) => p.conn === s.me).map((p) => [p, s.g.tm?.[s.phase.ids.indexOf(p.id)]]).filter((q) => q[1]); return me.map(([p, t]) => `${me.length > 1 ? p.look.name : 'Ты'} за ${t === '0' ? 'красных: бей в синие ворота справа' : 'синих: бей в красные ворота слева'}.`).join(' '); };
+const rules = (m) => [h('p.goal', m.rule), side() && h('p.team', side()), h('ul.how', m.how.map((t) => h('li', t)), m.rounds && h('li', `Раундов ${m.rounds}, за место в каждом дают очки.`)), keyRow()];
+/** «?» или H: правила той игры, что сейчас идёт, или как всё устроено во дворе */
+function help() {
+  const s = A.s, m = s.mode; if (m.id !== 'hub') return open(m.name, h('div.rules', rules(m)));
+  open('Как играть', h('div.rules', h('p.goal', 'Во дворе десять досок, на каждой своя игра.'), h('ul.how', h('li', 'Встань в круг у доски и постой две секунды. Игра начнётся, когда там больше половины игроков.'), s.host && h('li', 'Ты хозяин комнаты, поэтому можешь просто нажать «Выбрать игру».'), h('li', 'Перед каждой игрой показываются правила. Прочитал: жми ' + (touch ? 'красную кнопку' : 'пробел') + '.'), h('li', 'В «Кубке» идут пять игр подряд, оценки складываются.'), s.code && h('li', 'Друзья заходят по коду или QR слева вверху.')), keyRow()));
+}
+const readyRow = () => { const m = A.s.phase, e = over.querySelector('.ready'); if (!e) return; const left = Math.ceil(A.s.left - 3.2), t = m.hold ? 'Ждём, пока у всех загрузится' : m.all > 1 && m.go ? `Готовы ${m.go} из ${m.all}` : left > 0 ? `Начнём сами через ${left} с` : ''; if (e.lastChild.textContent !== t) e.lastChild.textContent = t; };
 export function phase(m, fresh) {
-  const s = A.s; if (!s || !m || hud.hidden) return; const mode = byId(m.mode), hub = m.mode === 'hub'; root.dataset.phase = m.phase; root.dataset.mode = m.mode; players(); link(); HU.games.hidden = !hub || !s.host; HU.cam.hidden = !!(mode.cam.follow || mode.cam.side) || mode.flat; HU.act.firstChild.textContent = mode.act ?? 'Прыжок'; HU.stick.hidden = !!mode.solo && !mode.raw; HU.touch.hidden = !touch || !s.joined.size || ['result'].includes(m.phase); HU.big.replaceChildren(); HU.cnt = null;
-  const seat = m.ids?.some((id) => s.players.get(id)?.conn === s.me); HU.tip.textContent = hub ? (m.phase === 'final' ? '' : s.host ? 'Встаньте вместе у доски или выбери игру' : 'Встаньте вместе у доски, чтобы начать игру') : !seat ? 'Игра уже идёт. Войдёшь в следующую.' : m.phase === 'intro' ? (m.hold ? 'Ждём, пока у всех загрузится' : '') : CTRL();
+  const s = A.s; if (!s || !m || hud.hidden) return; const mode = byId(m.mode), hub = m.mode === 'hub'; root.dataset.phase = m.phase; root.dataset.mode = m.mode; players(); link(); HU.games.hidden = !hub || !s.host; HU.cam.hidden = !!(mode.cam.follow || mode.cam.side || mode.cam.chase) || mode.flat; HU.act.firstChild.textContent = mode.act ?? 'Прыжок'; HU.stick.hidden = !!mode.solo && !mode.raw; HU.touch.hidden = !touch || !s.joined.size || ['result'].includes(m.phase); HU.big.replaceChildren(); HU.cnt = null;
+  const seat = m.ids?.some((id) => s.players.get(id)?.conn === s.me); HU.near = null; HU.tip.replaceChildren(...(hub ? [m.phase === 'final' ? '' : idle()] : !seat ? ['Игра уже идёт. Войдёшь в следующую.'] : m.phase === 'play' ? [h('b', side() || mode.rule), keyRow()] : [])); HU.map.hidden = mode.id !== 'race' || m.phase !== 'play'; readyRow();
   if (fresh || m.phase !== 'intro') over.replaceChildren(); if (modal.querySelector('.menuGames') && !hub) close();
-  if (m.phase === 'intro' && fresh) { if (m.rd && m.rd.i > 1) over.replaceChildren(h('div.card.sm', h('h2', 'Раунд ' + m.rd.i))); else { play('bell'); over.replaceChildren(h('div.card', h('img', { src: icon(m.mode), alt: '' }), h('div', m.cup && h('p.sub', `Кубок, игра ${m.cup.i + 1} из ${m.cup.list.length}`), h('h2', mode.name), h('p', mode.rule), h('p.keys', touch ? 'Кнопка: ' + mode.act.toLowerCase() : CTRL())))); } }
+  if (m.phase === 'intro' && fresh) { toasts.replaceChildren(); if (m.rd && m.rd.i > 1) over.replaceChildren(h('div.card.sm', h('h2', 'Раунд ' + m.rd.i))); else { play('bell'); over.replaceChildren(h('div.card', h('img', { src: icon(m.mode), alt: '' }), h('div', m.cup && h('p.sub', `Кубок, игра ${m.cup.i + 1} из ${m.cup.list.length}`), h('h2', mode.name), rules(mode), seat && h('div.ready', btn('.blue', 'Понятно, играем' + (touch ? '' : ' (пробел)'), () => s.cmd({ t: 'go' })), h('span'))))); over.firstChild.classList.add('rule'); readyRow(); } }
   if (m.phase === 'play') { play('go'); big('Поехали!', 'go'); } if (m.phase === 'round') { const p = s.players.get(m.result?.[0]?.id); over.replaceChildren(h('div.card.sm', { style: { '--c': COLORS[p?.c ?? 0] } }, p && face(p.look, p.c), h('h2', (p?.look.name ?? '') + ' берёт раунд'))); play('lap'); }
   if (m.phase === 'result') { toasts.replaceChildren(); results(m); } if (m.phase === 'final') { play('win'); final(m); }
 }
+const idle = () => (A.s.host ? 'Встаньте вместе у доски или выбери игру' : 'Встаньте вместе у доски, чтобы начать игру');
 export function big(t, c = '') { const e = h('div.shout' + (c && '.' + c), t); HU.big.replaceChildren(e); setTimeout(() => e.remove(), 950); }
 export function outed(p, m) { if (!p) return; if (p.conn === A.s.me && !input.two) big('Выбыл', 'bad'); else if (m.how !== 'left') toast(p.look.name + ' выбывает'); }
 const GN = { 5: 'пять', 4: 'четыре', 3: 'три', 2: 'два' };
@@ -154,11 +172,24 @@ function final(m) { // при равной сумме выше тот, у ког
 let acc = 0;
 export function tick(api, dt) {
   const s = api.s; if (!s || hud.hidden) return; const m = s.phase, mode = s.mode, g = s.g; 
-  if (m.phase === 'intro') { const n = Math.ceil(s.left - 0.2); if (n <= 3 && n > 0 && n !== HU.cnt) { HU.cnt = n; if (over.firstChild && !over.querySelector('.sm')) over.replaceChildren(); big(String(n)); play('count'); } }
+  if (m.phase === 'intro') { readyRow(); const n = Math.ceil(s.left - 0.2); if (n <= 3 && n > 0 && n !== HU.cnt) { HU.cnt = n; if (over.firstChild && !over.querySelector('.sm')) over.replaceChildren(); big(String(n)); play('count'); } }
   if ((acc += dt) < 0.12) return; acc = 0; const run = m.phase === 'play', left = Math.ceil(mode.time - (s.gt ?? 0)); let t = '';
-  if (run) t = mode.id === 'race' ? (s.gt ?? 0).toFixed(1) : left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Доигрываем'; if (mode.id === 'ball' && g.s && !['result'].includes(m.phase)) t = `${g.s[0]} : ${g.s[1]}`; if (HU.clock.textContent !== t) { HU.clock.textContent = t; if (run && left <= 5 && left > 0 && mode.id !== 'race') play('tick'); } HU.clock.classList.toggle('hot', run && left <= 10 && mode.id !== 'race'); const rd = m.rd && m.phase !== 'result' ? `Раунд ${m.rd.i} из ${m.rd.n}` : mode.id === 'ball' && run ? (left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'до гола') : ''; if (HU.rd.textContent !== rd) HU.rd.textContent = rd;
+  if (run) t = mode.id === 'race' ? (s.gt ?? 0).toFixed(1) : left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Доигрываем'; if (mode.id === 'ball' && g.s && !['result'].includes(m.phase)) t = `${g.s[0]} : ${g.s[1]}`; if (HU.clock.textContent !== t) { HU.clock.textContent = t; if (run && left <= 5 && left > 0 && mode.id !== 'race') play('tick'); } HU.clock.classList.toggle('hot', run && left <= 10 && mode.id !== 'race'); if (mode.id === 'race' && run) race(s, m, g); if (m.mode === 'hub' && m.phase === 'hub') near(api);
+  const rd = mode.id === 'race' && run ? HU.place ?? '' : m.rd && m.phase !== 'result' ? `Раунд ${m.rd.i} из ${m.rd.n}` : mode.id === 'ball' && run ? (left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'до гола') : ''; if (HU.rd.textContent !== rd) HU.rd.textContent = rd;
   const last = s.snaps[s.snaps.length - 1]; for (const e of HU.kids.children) { const i = +e.dataset.i, id = m.ids?.[i]; let v = ''; if (i >= 0 && last) { const alive = last.map.has(id), sc = s.sc[i] ?? 0; e.classList.toggle('dead', !alive); if (mode.id === 'paint') v = sc + '%'; else if (mode.id === 'buns') v = String(sc); else if (mode.id === 'tanks') v = '●'.repeat(Math.max(0, alive ? sc : 0)); else if (mode.id === 'race') { const q = g.lp?.[i]; v = q ? (q[2] ? 'финиш' : `${Math.max(1, q[0])}/3`) : ''; } else if (m.rd) v = m.rd.pts[id] ? String(m.rd.pts[id]) : ''; if (mode.id === 'potato') e.classList.toggle('hot', g.h === id); if (mode.id === 'ball') e.dataset.team = g.tm?.[i] ?? ''; } else if (m.mode === 'hub') { const p = [...s.players.values()].find((q) => q.look.name === e.children[1].textContent); v = p?.total && m.phase === 'final' ? String(p.total) : ''; } if (e.lastChild.textContent !== v) e.lastChild.textContent = v; }
-  const cd = api.view?.me?.[0]?.[1]?.cd ?? 0; HU.act.style.setProperty('--cd', Math.min(1, cd / (mode.id === 'race' ? 4.5 : mode.id === 'pens' ? 3.2 : 1.1)));
+  const cd = api.view?.me?.[0]?.[1]?.cd ?? 0; HU.act.style.setProperty('--cd', Math.min(1, cd / (mode.id === 'race' ? 5 : mode.id === 'pens' ? 3.2 : 1.1)));
+}
+/** гонки: место, круг и карта трассы */
+function race(s, m, g) {
+  const lp = g.lp; if (!lp) return; const way = (i) => (lp[i][2] ? 1e6 - i : lp[i][0] * TRACK.length + lp[i][1]), mine = [...s.players.values()].filter((p) => p.conn === s.me && m.ids.includes(p.id));
+  HU.place = mine.map((p) => { const i = m.ids.indexOf(p.id), at = lp.filter((_, k) => way(k) > way(i)).length + 1; return `${mine.length > 1 ? p.look.name + ': ' : ''}${at} место, ${lp[i][2] ? 'финиш' : `круг ${Math.max(1, lp[i][0])} из ${LAPS}`}`; }).join('   ·   ');
+  const c = HU.map, q = c.getContext('2d'), X = (x) => 150 + x * 1.82, Y = (z) => 14 + (z + 14) * 2.1; q.clearRect(0, 0, 300, 260); q.lineJoin = 'round'; q.beginPath(); for (let i = 0; i < TRACK.length; i += 4) q.lineTo(X(TRACK[i].x), Y(TRACK[i].z)); q.closePath(); q.strokeStyle = 'rgba(12,22,18,.75)'; q.lineWidth = 19; q.stroke(); q.strokeStyle = '#f5f2e6'; q.lineWidth = 11; q.stroke(); q.fillStyle = '#d0342c'; q.fillRect(X(TRACK[0].x) - 3, Y(TRACK[0].z) - 9, 6, 18);
+  for (const own of [false, true]) for (const p of s.players.values()) { const st = A.view?.actors.get(p.id)?.st; if (!st || (p.conn === s.me) !== own || !m.ids.includes(p.id)) continue; q.beginPath(); q.arc(X(st.x), Y(st.z), own ? 11 : 7, 0, 7); q.fillStyle = COLORS[p.c]; q.fill(); q.lineWidth = own ? 4 : 2; q.strokeStyle = own ? '#fff' : '#17241f'; q.stroke(); }
+}
+/** подошёл к доске: сразу видно, что за игра и сколько ещё стоять */
+function near(api) {
+  const st = api.view?.me?.[0]?.[1], k = st ? SPOTS.findIndex((p) => (p.x - st.x) ** 2 + (p.z - st.z) ** 2 < 5) : -1, s = api.s, v = s.g.v?.[k] ?? 0, need = s.g.need ?? 1, key = k < 0 ? '' : k + '|' + v + '|' + need; if (HU.near === key) return; HU.near = key;
+  HU.tip.replaceChildren(...(k < 0 ? [idle()] : [h('b', GAMES[k].name + '. '), GAMES[k].rule, h('small', v >= need ? 'Стой в круге, сейчас начнётся' : v ? `В круге ${v}, нужно ${need}` : 'Встань в круг, чтобы начать')]));
 }
 // ---------- окна
 function invite() {
@@ -174,5 +205,5 @@ function settings() {
   open('Меню', h('div.set', inGame && h('div.row', btn('.blue', 'Сменить персонажа', () => { close(); who(0); }), !touch && (s.joined.has(1) ? btn('.line', 'Убрать второго игрока', () => { s.quit(1); input.two = false; close(); }) : btn('.line', 'Второй игрок за этой клавиатурой', () => { close(); who(1); })), s.host && s.phase.mode !== 'hub' && btn('.line', 'Закончить игру', () => { close(); s.cmd({ t: 'stop' }); })),
     h('fieldset', h('legend', 'Графика'), h('div.opts', Object.entries({ auto: 'Сама', 0: 'Быстрая', 1: 'Обычная', 2: 'Красивая' }).map(([k, t]) => h('button.chip', { type: 'button', 'aria-pressed': k === q, onclick: (e) => { for (const x of e.currentTarget.parentNode.children) x.setAttribute('aria-pressed', x === e.currentTarget); eng.setQ(k); } }, t)))), tog('Звуки', sound.on, (v) => sound.set(v)), tog('Музыка', sound.music, (v) => sound.setMusic(v)), tog('Тряска камеры', eng.shakeK > 0, (v) => (eng.shakeK = v ? 1 : 0)),
     s.host && inGame && [...s.players.values()].some((p) => p.conn !== 'host' && !p.bot) && h('fieldset', h('legend', 'Убрать из комнаты'), h('div.opts', [...s.players.values()].filter((p) => p.conn !== 'host' && !p.bot).map((p) => btn('.chip', p.look.name, () => { s.cmd({ t: 'kick', id: p.id }); close(); })))),
-    !touch && h('p.small', 'WASD или стрелки: бег. Пробел: действие. Мышь или Q и E: камера. C: вид, F: танец, M: игры.'), inGame && btn('.line.red', s.kind === 'host' ? 'Закрыть комнату' : 'Выйти', () => { close(); A.leave(); })));
+    !touch && h('p.small', 'WASD или стрелки: бег. Пробел: действие. Камера: зажми кнопку мыши и веди, или Q и E. H: правила, C: вид, F: танец, M: игры.'), inGame && btn('.line.red', s.kind === 'host' ? 'Закрыть комнату' : 'Выйти', () => { close(); A.leave(); })));
 }

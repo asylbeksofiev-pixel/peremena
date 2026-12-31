@@ -2,7 +2,7 @@
 import R from '../vendor/rapier.js';
 import { GuestNet, HostNet, newCode } from './net.js';
 import { BODY, DT, LAYER, Phys, WALK, clamp, dash, lerp, spawnBody, walk, wrap } from './sim/phys.js';
-import { Room } from './sim/room.js';
+import { Room, VERSION } from './sim/room.js';
 import { cleanLook } from './sim/look.js';
 import { byId } from './modes/index.js';
 import { read } from './input.js';
@@ -26,10 +26,11 @@ export class Session {
     if (kind === 'guest') {
       this.net = new GuestNet(o.code, { msg: (m) => this.recv(m), state: (s) => { if (s === 'open') this.net.send({ t: 'hi' }); ui.state(s); }, mode: (m) => ui.link?.(m) }); this.code = o.code;
     } else {
-      this.room = new Room(R, { send: (c, m) => (c === 'host' ? this.recv(m) : this.net?.send(c, m)), all: (m) => { this.recv(m); this.net?.all(m); }, fast: (m) => { this.recv(m); this.net?.fast(m); } });
+      this.room = new Room(R, { send: (c, m) => (c === 'host' ? this.recv(m) : this.net?.send(c, m)), all: (m) => { this.recv(m); this.net?.all(m); }, fast: (m, net) => { this.recv(m); if (net) this.net?.fast(m); } });
       this.room.onKeep = (look) => ui.keep?.(look); this.room.onGuest = () => ui.guest?.(); this.room.onKick = (c) => setTimeout(() => this.net?.drop(c), 400);
       if (kind === 'host') this.open(o.code);
-      this.stop = ticker(() => this.room.tick()); this.room.handle('host', { t: 'hi' });
+      this.stop = ticker(() => { if (performance.now() - (this.at ?? 0) > 100) this.room.tick(); }); // обычно игру двигает step() вместе с кадром, а часы подхватывают, когда вкладка свёрнута
+      this.room.handle('host', { t: 'hi' });
     }
   }
   open(code = newCode()) { this.code = code; this.net = new HostNet(code, { msg: (c, m) => this.room.handle(c, m), leave: (c) => this.room.leave(c), state: (s) => this.ui.state(s), mode: () => this.ui.link?.() }); }
@@ -45,7 +46,7 @@ export class Session {
     if (this.dead || !m || typeof m !== 'object') return;
     switch (m.t) {
       case 's': return this.snap(m);
-      case 'welcome': this.me = m.you; this.hello = true; this.setRoster(m.roster); this.setPlayers(m.list); this.setPhase(m); for (const [slot, look] of this.joined) this.cmd({ t: 'join', slot, look }); return this.ui.state('welcome');
+      case 'welcome': if (m.v !== VERSION) return this.ui.old?.(); this.me = m.you; this.hello = true; this.setRoster(m.roster); this.setPlayers(m.list); this.setPhase(m); for (const [slot, look] of this.joined) this.cmd({ t: 'join', slot, look }); return this.ui.state('welcome');
       case 'players': if (this.phase) this.phase.bots = m.bots; return this.setPlayers(m.list);
       case 'phase': return this.setPhase(m);
       case 'roster': return this.setRoster(m.list);
@@ -75,16 +76,17 @@ export class Session {
     for (const o of m.o ?? []) { const q = this.objs[o[0]]; if (q) (q.buf ??= []).push([m.T, ...o.slice(1)]); }
     for (const p of this.pred ?? []) this.reconcile(p, m);
   }
-  get delay() { return this.host ? 0.036 : this.net?.mode === 'p2p' ? 0.085 : 0.24; }
+  /** время, которое сейчас на экране. Хост показывает место между двумя последними шагами, гость отстаёт на запас связи */
+  get clock() { return this.host ? (this.room.tickN - 1) * DT + Math.min(this.acc ?? 0, DT) : performance.now() / 1000 + (this.off ?? 0) - (this.net?.mode === 'p2p' ? 0.085 : 0.24); }
   /** положение игрока на экране; null, если он выбыл */
   sample(id) {
-    const s = this.snaps, T = performance.now() / 1000 + this.off - this.delay; if (!s.length) return null; let i = s.length - 1; while (i > 0 && s[i].T > T) i--;
+    const s = this.snaps, T = this.clock; if (!s.length) return null; let i = s.length - 1; while (i > 0 && s[i].T > T) i--;
     const a = s[i].map.get(id), b = s[i + 1]?.map.get(id); if (!a) return b ? this.st(b) : null; if (!b) { const st = this.st(a), e = clamp(T - s[i].T, 0, s[i + 1] ? 0 : 0.12); st.x += st.vx * e; st.z += st.vz * e; return s[i + 1] ? null : st; }
     const k = clamp((T - s[i].T) / Math.max(0.001, s[i + 1].T - s[i].T), 0, 1), A = this.st(a), B = this.st(b); if (Math.hypot(A.x - B.x, A.z - B.z) > 4) return B;
     for (const q of ['x', 'y', 'z', 'vx', 'vy', 'vz']) A[q] = lerp(A[q], B[q], k); A.yaw += wrap(B.yaw - A.yaw) * k; A.f = B.f; A.cd = B.cd; return A;
   }
   st(a) { return { x: a[1], y: a[2], z: a[3], yaw: a[4], vx: a[5], vy: a[6], vz: a[7], f: a[8], cd: a[10] }; }
-  objects() { const T = performance.now() / 1000 + (this.off ?? 0) - this.delay; for (const o of this.objs) { const b = o.buf; if (!b?.length) continue; while (b.length > 1 && b[1][0] <= T) b.shift(); const a = b[0], c = b[1], k = c ? clamp((T - a[0]) / Math.max(0.001, c[0] - a[0]), 0, 1) : 0, far = c && c[0] - a[0] > 0.3 ? 0 : k; if (c) { o.x = lerp(a[1], c[1], far); o.y = lerp(a[2], c[2], far); o.z = lerp(a[3], c[3], far); let s = a[4] * c[4] + a[5] * c[5] + a[6] * c[6] + a[7] * c[7] < 0 ? -1 : 1; o.q = [4, 5, 6, 7].map((i) => lerp(a[i], c[i] * s, far)); const l = Math.hypot(...o.q) || 1; o.q = o.q.map((v) => v / l); } else { o.x = a[1]; o.y = a[2]; o.z = a[3]; o.q = a.slice(4, 8); } } return this.objs; }
+  objects() { const T = this.clock; for (const o of this.objs) { const b = o.buf; if (!b?.length) continue; while (b.length > 1 && b[1][0] <= T) b.shift(); const a = b[0], c = b[1], k = c ? clamp((T - a[0]) / Math.max(0.001, c[0] - a[0]), 0, 1) : 0, far = c && c[0] - a[0] > 0.3 ? 0 : k; if (c) { o.x = lerp(a[1], c[1], far); o.y = lerp(a[2], c[2], far); o.z = lerp(a[3], c[3], far); let s = a[4] * c[4] + a[5] * c[5] + a[6] * c[6] + a[7] * c[7] < 0 ? -1 : 1; o.q = [4, 5, 6, 7].map((i) => lerp(a[i], c[i] * s, far)); const l = Math.hypot(...o.q) || 1; o.q = o.q.map((v) => v / l); } else { o.x = a[1]; o.y = a[2]; o.z = a[3]; o.q = a.slice(4, 8); } } return this.objs; }
 
   // ---------- местный мир: обломки у всех, предсказание у гостя
   freeWorld() { this.w?.free(); this.w = null; this.pred = []; this.gh = new Map(); }
@@ -108,8 +110,9 @@ export class Session {
   unpredict(p) { this.w.w.removeRigidBody(p.b); this.pred = this.pred.filter((q) => q !== p); }
   /** шаг: читает клавиши, шлёт их, считает свои движения. turn(slot, вход) поворачивает вход под камеру */
   step(dt, turn) {
+    if (this.host) { const n = performance.now(), e = (n - (this.at ?? n)) / 1000; this.at = n; dt = e > 0.1 ? DT : e; }
     this.acc = Math.min(0.12, (this.acc ?? 0) + dt); const can = this.predictable(), run = ['play', 'hub', 'final'].includes(this.phase?.phase);
-    while (this.acc >= DT) {
+    while (this.acc >= DT && !this.dead) {
       this.acc -= DT; this.seq++; const inp = []; for (const slot of [0, 1]) if (this.joined.has(slot)) { const r = read(slot), d = this.mode.raw ? r : turn(r); inp.push([slot, this.seq, +d.x.toFixed(3), +d.z.toFixed(3), r.n]); }
       if (inp.length) { const key = JSON.stringify(inp.map((a) => [a[0], a[2], a[3], a[4]])), gap = this.net?.mode === 'relay' ? 5 : 2, ch = key !== this.sentKey; this.sendT++; if (this.host) this.room.handle('host', { t: 'in', a: inp }); else if ((this.sendT >= gap && (ch || this.sendT >= 9)) || (ch && inp.some((a) => a[4] !== this.sent[a[0]]))) { this.sendT = 0; this.sentKey = key; for (const a of inp) this.sent[a[0]] = a[4]; this.net.fast({ t: 'in', a: inp }); } }
       if (can) for (const a of inp) {
@@ -117,7 +120,7 @@ export class Session {
         if (!p) { const s = this.snaps[this.snaps.length - 1]?.map.get(me.id); if (!s) continue; p = { ...(this.mode.spawn ?? spawnBody)(this.w, s[1], 0, s[3], s[4]), id: me.id, hist: [], ox: 0, oy: 0, oz: 0, n: a[4] }; p.b.setTranslation({ x: s[1], y: s[2], z: s[3] }, true); this.pred.push(p); }
         const press = a[4] > p.n; p.n = a[4]; const inpt = run ? { x: a[2], z: a[3], press } : { x: 0, z: 0, press: false }; if (this.mode.dp) dash(p, inpt, this.mode.dp); if (this.mode.control) this.mode.control(this.w, p, inpt, DT); else walk(this.w, p, inpt, DT, run ? this.mode.walk ?? WALK : { ...WALK, jump: 0 });
       }
-      this.w?.step(); if (can) for (const p of this.pred) { const t = p.b.translation(), v = p.b.linvel(); p.hist.push([this.seq, t.x, t.y, t.z, v.x, v.y, v.z, p.yaw]); if (p.hist.length > 150) p.hist.shift(); }
+      this.room?.tick(); this.w?.step(); if (can) for (const p of this.pred) { const t = p.b.translation(), v = p.b.linvel(); p.hist.push([this.seq, t.x, t.y, t.z, v.x, v.y, v.z, p.yaw]); if (p.hist.length > 150) p.hist.shift(); }
     }
     if (!can && this.pred?.length) for (const p of [...this.pred]) this.unpredict(p);
     for (const p of this.pred ?? []) { const k = Math.exp(-dt * 11); p.ox *= k; p.oy *= k; p.oz *= k; }

@@ -1,7 +1,8 @@
 import { WALK, walk, clamp } from '../sim/phys.js';
 export const W = 26, D = 16, GW = 4.6, GH = 2.3, BR = 0.4; // поле, ворота, мяч
 export default {
-  id: 'ball', name: 'Футбол', rule: 'Команда на команду, до трёх голов.', act: 'Удар', time: 100, teams: true, walk: { ...WALK, jump: 0, speed: 6.4, acc: 38 },
+  id: 'ball', name: 'Футбол', rule: 'Забей больше голов. Три гола сразу дают победу.',
+  how: ['Подбеги к мячу и жми удар: мяч летит туда, куда ты смотришь.', 'Матч идёт 100 секунд. При ничьей даётся ещё 20 секунд до первого гола.'], act: 'Удар', time: 100, teams: true, walk: { ...WALK, jump: 0, speed: 6.4, acc: 38 },
   cam: { pos: [0, 15.5, 16], look: [0, 0, 1], fov: 45 },
   arena(ph) {
     ph.box(0, -0.5, 0, W + 20, 1, D + 20, { f: 0.9 });

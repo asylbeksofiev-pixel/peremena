@@ -31,7 +31,7 @@ export default {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.7, clamp(cr, 0.0, 1.0));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(0.05, 0.16, 0.24) * (vT > 0.5 ? 0.45 : 1.3);');
     }, 'ice'); const tiles = inst(scene, g, iceM, TILES.map(([x, z]) => M4(x, 0, z))); tiles.frustumCulled = false; const zero = new THREE.Matrix4().makeScale(0, 0, 0); let had = ''; const wob = new Map();
     const tri = [0, 1, 2, 3, 4, 5].map((k) => { const a = (k * Math.PI) / 3, d = a + Math.PI / 3, A = [Math.cos(a) * HEX * 0.97, Math.sin(a) * HEX * 0.97], B = [Math.cos(d) * HEX * 0.97, Math.sin(d) * HEX * 0.97], cx = (A[0] + B[0]) / 3, cz = (A[1] + B[1]) / 3, sh = new THREE.Shape([[-cx, cz], [A[0] - cx, -(A[1] - cz)], [B[0] - cx, -(B[1] - cz)]].map((q) => new THREE.Vector2(...q))), e = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.15, 0), pts = []; for (const y of [-0.15, 0.15]) for (const [x, z] of [[-cx, -cz], [A[0] - cx, A[1] - cz], [B[0] - cx, B[1] - cz]]) pts.push(x, y, z); e.userData.keep = true; return { e, cx, cz, pts: new Float32Array(pts) }; }), shard = flat('#a9d4ee', { phys: true, roughness: 0.12, clearcoat: 0.8, transparent: true, opacity: 0.88, emissive: '#0d2a3c' });
-    let sn = 0; fx.floor = -0.6;
+    let sn = 0; fx.floor = -0.6; fx.warm(tri[0].e, shard);
     return {
       dust: '#eef5ff', floor: (s) => 0,
       update(dt) {
