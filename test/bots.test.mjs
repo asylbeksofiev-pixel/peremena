@@ -1,0 +1,39 @@
+// Каждая игра доигрывается ботами до победителя. Запуск: node test/bots.test.mjs
+import assert from 'node:assert/strict';
+import R from '../vendor/rapier.js';
+import { Room, MAX } from '../src/sim/room.js';
+import { cleanLook, FACE_MAX } from '../src/sim/look.js';
+import { GAMES } from '../src/modes/index.js';
+import { TRACK, HALF } from '../src/modes/race.sim.js';
+import { level } from '../src/modes/flip.sim.js';
+await R.init();
+
+for (const n of [2, 4, 8]) for (const m of GAMES) {
+  const evs = {}, res = []; let bytes = 0, snaps = 0;
+  const room = new Room(R, { send() {}, all(e) { if (e.t === 'ev') evs[e.k] = (evs[e.k] ?? 0) + 1; if (e.t === 'phase' && e.phase === 'result') res.push(e.result); }, fast(s) { snaps++; const j = JSON.stringify(s); bytes += j.length; assert(!j.includes('null') || s.g.b === null || j.replace(/"b":null/, '').includes('null') === false, m.id + ': NaN в снимке ' + j.slice(0, 300)); } }, 7 + n);
+  room.setBots(n - 1); room.join(null, -99, { name: 'x' });
+  assert.equal(room.players.size, n);
+  room.startGame(m.id); const t0 = performance.now(); let k = 0;
+  while (!res.length && k < 60 * 240) { room.tick(); k++; }
+  assert(res.length, m.id + ': нет победителя');
+  assert.equal(res[0].length, n); assert.equal(res[0][0].place, 0);
+  console.log(`${m.id.padEnd(7)} n=${n} ${(k / 60).toFixed(0).padStart(3)} с, шаг ${((performance.now() - t0) / k).toFixed(2)} мс, снимок ${Math.round(bytes / snaps)} б`, JSON.stringify(evs), res[0].map((r) => r.grade + (r.label ? '(' + r.label + ')' : '')).join(' '));
+  while (room.mode.id !== 'hub') room.tick();
+}
+// турнир до пьедестала
+{ let fin = 0; const room = new Room(R, { send() {}, all(e) { if (e.t === 'phase' && e.phase === 'final') fin++; }, fast() {} }, 3); room.setBots(3); room.join(null, -99, {}); room.startCup(2); for (let k = 0; k < 60 * 400 && !fin; k++) room.tick(); assert(fin, 'турнир не дошёл до финала'); assert([...room.players.values()].every((p) => p.grades.length === 2)); while (room.phase === 'final') room.tick(); assert.equal(room.phase, 'hub'); }
+// выход игрока посреди игры и переполнение
+{ const sent = []; const room = new Room(R, { send: (c, m) => sent.push([c, m.t]), all() {}, fast() {} }, 5); for (let i = 0; i < MAX; i++) room.join('c' + i, 0, { name: 'И' + i }); room.join('c9', 0, {}); assert.deepEqual(sent.at(-1), ['c9', 'full']); room.startGame('sumo'); for (let i = 0; i < 400; i++) room.tick(); room.leave('c0'); room.leave('c1'); for (let i = 0; i < 100; i++) room.tick(); assert.equal(room.players.size, MAX - 2); }
+// чужие данные не проходят
+{ const l = cleanLook({ name: '<img onerror=1>\u202e\n' + 'я'.repeat(99), face: 'javascript:alert(1)', skin: 'url(x)', hair: '__proto__', tall: 1e9 }); assert.equal(l.face, null); assert.equal(l.skin, '#eebd98'); assert.equal(l.hair, 'straight'); assert(l.name.length <= 14); assert.equal(l.tall, 1.1); assert.equal(cleanLook({ face: 'data:image/jpeg;base64,' + 'A'.repeat(FACE_MAX) }).face, null); assert.equal(cleanLook(null).name, 'Игрок'); }
+// гости не командуют
+{ const room = new Room(R, { send() {}, all() {}, fast() {} }, 5); room.join('c1', 0, {}); for (const m of [{ t: 'start', id: 'sumo' }, { t: 'bots', n: 7 }, { t: 'cup' }, null, 5, { t: 'in', a: 'x' }, { t: 'in', a: [[0, 1, 1e9, NaN, 1]] }]) room.handle('c1', m); assert.equal(room.phase, 'hub'); assert.equal(room.players.size, 1); assert.equal([...room.players.values()][0].inp.x, 1); }
+// трасса не пересекает сама себя, коридор всегда проходим
+for (let i = 0; i < TRACK.length; i++) for (let k = i + 16; k < TRACK.length; k++) if (TRACK.length - k + i > 16) assert(Math.hypot(TRACK[i].x - TRACK[k].x, TRACK[i].z - TRACK[k].z) > HALF * 2 + 0.9, `трасса: ${i} и ${k} слишком близко`);
+for (let s = 0; s < 300; s++) { const { f, c } = level(s); f.forEach((v, i) => assert(v === 1 || c[i] === 1, 'коридор')); }
+// старт ждёт, пока арена загрузится у всех людей, но не вечно
+{ const ph = []; const room = new Room(R, { send() {}, all: (e) => e.t === 'phase' && ph.push([e.phase, e.hold]), fast() {} }, 5); room.join('host', 0, {}); room.join('c1', 0, {}); room.startGame('sumo'); const sd = room.g.seed;
+  for (let i = 0; i < 400; i++) room.tick(); assert.equal(room.phase, 'intro'); room.handle('host', { t: 'ready', sd }); room.handle('c1', { t: 'ready', sd: 1 }); for (let i = 0; i < 100; i++) room.tick(); assert.equal(room.phase, 'intro');
+  room.handle('c1', { t: 'ready', sd }); assert.deepEqual(ph.at(-1), ['intro', false]); for (let i = 0; i < 330; i++) room.tick(); assert.equal(room.phase, 'play');
+  room.startGame('ice'); for (let i = 0; i < 60 * 19; i++) room.tick(); assert.notEqual(room.phase, 'intro'); room.startGame('sumo'); room.leave('c1'); room.handle('host', { t: 'ready', sd: room.g.seed }); assert.equal(room.wait.size, 0); }
+console.log('всё прошло');

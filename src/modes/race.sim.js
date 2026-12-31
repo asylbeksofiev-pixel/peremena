@@ -1,0 +1,70 @@
+import { LAYER, clamp, wrap, yawQ } from '../sim/phys.js';
+export const HALF = 3.3, LAPS = 3;
+const CTRL = [[-19.9, 14.7], [-11.8, 14.4], [1.8, 9.8], [15.7, 16.5], [28, 8], [25.3, -0.9], [8.6, -2.9], [3.8, -5.6], [-6.5, -13.1], [-19.8, -14], [-26.8, -6.2], [-27.4, 0.9], [-27.1, 7.2]]; // радиус поворотов не меньше 6 м
+/** ось трассы: точки, касательные, длина */
+export const TRACK = (() => {
+  const n = CTRL.length, pts = [], S = 14;
+  for (let i = 0; i < n; i++) for (let k = 0; k < S; k++) {
+    const u = k / S, [a, b, c, d] = [-1, 0, 1, 2].map((q) => CTRL[(i + q + n) % n]);
+    pts.push([0, 1].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u * u * u)));
+  }
+  // через равные ~1 м, чтобы прогресс по кругу был честным
+  const even = []; let left = 0;
+  pts.forEach(([x, z], i) => { const [a, b] = pts[(i + 1) % pts.length], l = Math.hypot(a - x, b - z); let d = left; for (; d < l; d += 1) even.push([x + ((a - x) * d) / l, z + ((b - z) * d) / l]); left = d - l; });
+  pts.splice(0, pts.length, ...even);
+  return pts.map(([x, z], i) => { const [ax, az] = pts[(i + pts.length - 1) % pts.length], [bx, bz] = pts[(i + 1) % pts.length], l = Math.hypot(bx - ax, bz - az); return { x, z, tx: (bx - ax) / l, tz: (bz - az) / l }; });
+})();
+const N = TRACK.length;
+export const edge = (i, s, off = HALF) => { const p = TRACK[(i + N) % N]; return [p.x + p.tz * s * off, p.z - p.tx * s * off]; };
+const yawOf = (b) => { const q = b.rotation(); return 2 * Math.atan2(q.y, q.w); };
+export function spawnCar(ph, x, y, z, yaw) {
+  const b = ph.body(x, 0.42, z, { upright: true, lin: 0, ang: 0.5, ry: yaw, ccd: true });
+  ph.add(ph.R.ColliderDesc.roundCuboid(0.55, 0.22, 0.95, 0.14), 0, 0, 0, { body: b, layer: LAYER.player, f: 0, e: 0.35, mass: 150 });
+  return { b, yaw, on: true, stun: 0, dash: 0, cd: 0, air: 0 };
+}
+/** машина: тяга вдоль корпуса, боковое сцепление ограничено, поэтому на скорости её сносит */
+export function drive(ph, p, inp, dt) {
+  const v = p.b.linvel(), w = p.b.angvel().y, yaw = (p.yaw = yawOf(p.b)), fx = Math.sin(yaw), fz = Math.cos(yaw);
+  p.cd = Math.max(0, p.cd - dt); p.dash = Math.max(0, p.dash - dt); p.stun = 0;
+  if (inp.press && p.cd <= 0) { p.dash = 1.1; p.cd = 4.5; p.fire = true; }
+  let f = v.x * fx + v.z * fz, r = v.x * fz - v.z * fx; const th = clamp(-inp.z, -1, 1), max = p.dash > 0 ? 19 : 13.2;
+  if (th > 0.05) f += (p.dash > 0 ? 26 : 12) * th * clamp(1.15 - f / max, -1, 1) * dt;
+  else if (th < -0.05) f += (f > 0.5 ? -24 : -9 * clamp(1 + f / 5, 0, 1)) * dt; else f -= clamp(f, -4 * dt, 4 * dt);
+  const grip = Math.abs(inp.x) > 0.6 && f > 9 ? 15 : 26; p.slip = r; r -= clamp(r, -grip * dt, grip * dt);
+  const turn = -inp.x * 2.75 * clamp(f / 4.5, -1, 1) * (1 - clamp((f - 10) / 40, 0, 0.25));
+  p.b.setAngvel({ x: 0, y: w + (turn - w) * Math.min(1, 9 * dt), z: 0 }, true);
+  p.b.setLinvel({ x: fx * f + fz * r, y: v.y, z: fz * f - fx * r }, true); p.on = true;
+}
+export default {
+  id: 'race', name: 'Гонки', rule: 'Три круга по школьному двору.', act: 'Нитро', time: 120, raw: true, control: drive, spawn: spawnCar,
+  cam: { chase: true, pos: [0, 40, 24], look: [0, 0, 1], fov: 46 },
+  arena(ph) {
+    ph.box(0, -0.5, 0, 100, 1, 80);
+    for (const s of [-1, 1]) for (let i = 0; i < N; i += 2) { const [ax, az] = edge(i, s, HALF + 0.45), [bx, bz] = edge(i + 2, s, HALF + 0.45), l = Math.hypot(bx - ax, bz - az); if (l > 0.05) ph.box((ax + bx) / 2, 0.6, (az + bz) / 2, 0.7, 1.6, l + 0.35, { ry: Math.atan2(bx - ax, bz - az), f: 0.1, e: 0.25 }); }
+  },
+  start(g) {
+    g.ps.forEach((p, i) => { const k = N - 3 - (i >> 1) * 3, [x, z] = edge(k, i % 2 ? 0.45 : -0.45), t = TRACK[k]; g.put(p, x, 0, z, Math.atan2(t.tx, t.tz)); p.k = k; p.lap = 0; p.ai.off = (g.rnd() - 0.5) * 1.1; });
+  },
+  tick(g, dt) {
+    for (const p of g.live) {
+      drive(g.ph, p, p.done ? { x: 0, z: 0.4, press: false } : p.inp, dt);
+      if (p.fire) { p.fire = false; g.ev('nitro', { id: p.id }); }
+      const t = p.b.translation(); let b = p.k, d = 1e9;
+      for (let q = -5; q <= 7; q++) { const i = (p.k + q + N) % N, e = (TRACK[i].x - t.x) ** 2 + (TRACK[i].z - t.z) ** 2; if (e < d) { d = e; b = i; } }
+      if (p.k > N * 0.85 && b < N * 0.15) { p.lap++; if (p.lap > LAPS && !p.done) { p.done = g.t; g.st.end ??= g.t + 14; g.ev('lap', { id: p.id, fin: 1 }); } else if (p.lap > 1) g.ev('lap', { id: p.id, n: p.lap }); }
+      else if (p.k < N * 0.15 && b > N * 0.85) p.lap--;
+      p.k = b; p.score = clamp(p.lap, 1, LAPS);
+    }
+    const run = g.live.filter((p) => !p.done), man = run.some((p) => !p.pl.bot);
+    if (!run.length || g.t > (g.st.end ?? this.time) || (g.st.end && !man)) g.finish((p) => (p.done ? 1e6 - p.done : p.lap * N + p.k), (p) => (p.done ? p.done.toFixed(1) + ' с' : 'круг ' + clamp(p.lap, 1, LAPS)));
+  },
+  snap: (g) => ({ lp: g.ps.map((p) => [clamp(p.lap, 0, LAPS), p.k, p.done ? 1 : 0]) }),
+  bot(g, p) {
+    const t = p.b.translation(), v = p.b.linvel(), sp = Math.hypot(v.x, v.z), look = 4 + Math.round(sp * 0.42), [x, z] = edge(p.k + look, p.ai.off), yaw = yawOf(p.b);
+    const d = wrap(Math.atan2(x - t.x, z - t.z) - yaw), a = TRACK[p.k], b = TRACK[(p.k + 11) % N], bend = Math.abs(wrap(Math.atan2(b.tx, b.tz) - Math.atan2(a.tx, a.tz)));
+    p.ai.slow = sp < 1.2 ? (p.ai.slow ?? 0) + 1 / 60 : 0; if (p.ai.slow > 0.9) { p.ai.back = g.t + 0.8; p.ai.slow = 0; }
+    if (p.ai.back > g.t) return { x: clamp(d * 2.6, -1, 1), z: 1, press: false }; // уткнулся: сдаёт назад
+    return { x: clamp(-d * 2.6, -1, 1), z: Math.abs(d) > 1.6 ? 0.2 : bend > 1.1 && sp > 9.5 ? 0.3 : -0.93, press: bend < 0.25 && Math.abs(d) < 0.15 && g.rnd() < 0.02 };
+  },
+};
+export { yawQ };
