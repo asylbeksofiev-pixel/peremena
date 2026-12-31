@@ -21,7 +21,7 @@ for (const n of [2, 4, 8]) for (const m of GAMES) {
   while (room.mode.id !== 'hub') room.tick();
 }
 // турнир до пьедестала
-{ let fin = 0; const room = new Room(R, { send() {}, all(e) { if (e.t === 'phase' && e.phase === 'final') fin++; }, fast() {} }, 3); room.setBots(3); room.join(null, -99, {}); room.startCup(2); for (let k = 0; k < 60 * 400 && !fin; k++) room.tick(); assert(fin, 'турнир не дошёл до финала'); assert([...room.players.values()].every((p) => p.grades.length === 2)); while (room.phase === 'final') room.tick(); assert.equal(room.phase, 'hub'); }
+{ let fin = 0; const room = new Room(R, { send() {}, all(e) { if (e.t === 'phase' && e.phase === 'final') fin++; }, fast() {} }, 3); room.setBots(3); room.join(null, -99, {}); room.startCup(2); for (let k = 0; k < 60 * 400 && !fin; k++) room.tick(); assert(fin, 'турнир не дошёл до финала'); assert([...room.players.values()].every((p) => p.grades.length === 2)); for (let k = 0; k < 300; k++) room.tick(); { const w = room.g.ps.find((p) => p.id === room.podium[0]); assert(w.b.translation().y > 1.34 + 0.8, 'победитель стоит на пьедестале'); } while (room.phase === 'final') room.tick(); assert.equal(room.phase, 'hub'); }
 // выход игрока посреди игры и переполнение
 { const sent = []; const room = new Room(R, { send: (c, m) => sent.push([c, m.t]), all() {}, fast() {} }, 5); for (let i = 0; i < MAX; i++) room.join('c' + i, 0, { name: 'И' + i }); room.join('c9', 0, {}); assert.deepEqual(sent.at(-1), ['c9', 'full']); room.startGame('sumo'); for (let i = 0; i < 400; i++) room.tick(); room.leave('c0'); room.leave('c1'); for (let i = 0; i < 100; i++) room.tick(); assert.equal(room.players.size, MAX - 2); }
 // чужие данные не проходят

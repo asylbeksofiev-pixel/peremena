@@ -126,7 +126,7 @@ export class Room {
       finish(score = (p) => (p.alive ? 1e6 : p.outT), label) { if (!this.over) { this.over = true; room.finish(score, label); } },
       want(i) { room.cup = null; room.startGame(GAMES[i].id); },
     });
-    mode.arena(ph);
+    mode.arena(ph, !!this.podium);
     g.ps = [...this.players.values()].map((pl) => { pl.inp = idle(); return this.fresh(pl); }); g.live = [...g.ps];
     mode.start(g);
     old?.ph.free();

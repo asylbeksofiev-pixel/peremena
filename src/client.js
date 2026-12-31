@@ -87,7 +87,7 @@ export class Session {
 
   // ---------- местный мир: обломки у всех, предсказание у гостя
   freeWorld() { this.w?.free(); this.w = null; this.pred = []; this.gh = new Map(); }
-  world() { this.freeWorld(); this.w = new Phys(R); this.w.boards = 10; this.mode.arena(this.w); this.cuts = new Set(); this.pred = []; this.gh = new Map(); this.acc = 0; this.syncParts(); return this.w; }
+  world() { this.freeWorld(); this.w = new Phys(R); this.w.boards = 10; this.mode.arena(this.w, !!this.phase?.podium); this.cuts = new Set(); this.pred = []; this.gh = new Map(); this.acc = 0; this.syncParts(); return this.w; }
   syncParts() { if (this.mode.parts) for (const i of this.mode.parts(this.g)) if (!this.cuts.has(i)) { this.cuts.add(i); this.w.cut(i); } }
   /** тела игроков для столкновений с обломками и друг с другом */
   ghosts(list) {

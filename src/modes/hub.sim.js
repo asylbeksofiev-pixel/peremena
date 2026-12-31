@@ -13,9 +13,11 @@ export const BENCHES = [[-23.5, 4, Math.PI / 2], [-23.5, 8, Math.PI / 2], [23.5,
 export const BARS = { x: 21, z: 10 }; // турники
 export const GOAL = { x: -14, z: 17 };
 
+const STEPS = [[0, 1.34], [-2.1, 0.94], [2.1, 0.64]]; // пьедестал: место и высота
 export default {
   id: 'hub', walk: WALK, cam: { follow: true },
-  arena(ph) {
+  arena(ph, podium) {
+    if (podium) for (const [x, h] of STEPS) ph.box(x, h / 2, 2, 2, h, 1.8);
     ph.box(0, -0.5, 0, 120, 1, 120);
     const { z, w, d, floors, fh } = SCHOOL;
     ph.box(0, 6, z - d / 2, w, 12, d);
@@ -44,8 +46,8 @@ export default {
     const a = i * 0.9, r = 1.6 + (i % 3) * 0.7;
     if (g.podium) {
       const k = g.podium.indexOf(p.id);
-      if (k >= 0 && k < 3) return g.put(p, [0, -2.1, 2.1][k], [1.4, 1, 0.7][k], 2, 0);
-      return g.put(p, (i - g.ps.length / 2) * 1.3, 0.1, 6.5, Math.PI);
+      if (k >= 0 && k < 3) return g.put(p, STEPS[k][0], STEPS[k][1] + 0.06, 2, 0);
+      return g.put(p, (k % 2 ? 1 : -1) * (4.6 + ((k - 3) >> 1) * 1.3), 0.1, 3.4, 0); // остальные по бокам, чтобы не закрывать
     }
     g.put(p, Math.sin(a) * r, 0.1, 9 + Math.cos(a) * r, Math.PI);
   },
@@ -74,6 +76,7 @@ export default {
   snap: (g) => ({ v: g.st.votes, pk: g.st.pick, hl: g.st.hold ? +clamp(g.st.hold / 3, 0, 1).toFixed(2) : 0, need: g.st.need }),
   // боты гуляют, поворачиваются к людям, иногда прыгают
   bot(g, p, dt) {
+    if (g.podium) return { x: 0, z: 0, press: g.rnd() < (g.podium[0] === p.id ? 0.02 : 0.004) }; // победитель прыгает от радости
     const a = p.ai, t = p.b.translation();
     a.t = (a.t ?? 0) - dt;
     if (a.t <= 0) { a.t = 2 + g.rnd() * 5; a.go = g.rnd() < 0.6; a.x = (g.rnd() - 0.5) * 30; a.z = -4 + g.rnd() * 18; }
