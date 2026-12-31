@@ -77,6 +77,12 @@ function skin(key, make) {
   const out = [...by].map(([m, list]) => { const g = THREE.mergeGeometries(list); list.forEach((q) => q.dispose()); g.userData.keep = true; return [m, g]; });
   if (geos.size > 60) { const [k, old] = geos.entries().next().value; geos.delete(k); old.forEach(([, g]) => g.dispose()); } geos.set(key, out); return out;
 }
+/** полосатый галстук: полотно режется на косые полосы, поэтому он рисуется вместе с одеждой */
+const TIE = (() => {
+  const P = [[-0.1, 0], [0.1, 0], [0.21, -1.25], [0, -1.5], [-0.21, -1.25]], h = ([x, y]) => -y - x * 0.8, cut = (poly, f) => poly.flatMap((a, i) => { const b = poly[(i + 1) % poly.length], u = f(a), v = f(b), k = u / (u - v), m = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; return u >= 0 ? (v >= 0 ? [b] : [m]) : v >= 0 ? [m, b] : []; }), out = [];
+  for (let y = -0.2, i = 0; y < 1.7; i++) { const w = [0.2, 0.045, 0.2, 0.045][i % 4], q = cut(cut(P, (p) => h(p) - y), (p) => y + w - h(p)); if (q.length > 2) out.push([['#b3202e', '#f4f4f4', '#1c2a5a', '#f4f4f4'][i % 4], q]); y += w; }
+  return out;
+})();
 export class Avatar {
   constructor(look, color = 0, o = {}) {
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.body.scale.setScalar(S); this.root.add(this.body); this.lean = new THREE.Group(); this.body.add(this.lean);
@@ -93,7 +99,7 @@ export class Avatar {
     if (key !== this.key) {
       this.key = key; for (const b of [this.root, ...this.bones()]) for (const c of [...b.children]) if (c.isMesh && c.userData.dress) { b.remove(c); if (!c.material.userData.keep && c.material !== this.fm) c.material.dispose(); }
       const cloth = mat('cloth', { size: 0.9, n: 0.8, macro: false, envMapIntensity: 0.6 }), denim = mat('denim', { size: 1.1, n: 0.8, macro: false }), skinM = flat('#fff', { roughness: 0.56 }), hard = flat('#fff', { roughness: 0.3 });
-      const B = () => new Batch(), W = 0.9, T = look.topColor, bare = look.top === 'tee', skirt = look.legs === 'skirt', boost = (c) => shade(c, 1.9); // фактура ткани тёмная, поэтому цвет поднят
+      const B = () => new Batch(), W = 0.9, T = look.topColor, bare = look.top === 'tee', vest = look.top === 'vest', TS = vest ? '#eef1f6' : T, skirt = look.legs === 'skirt', boost = (c) => shade(c, 1.9); // фактура ткани тёмная, поэтому цвет поднят
       const body = JSON.stringify([look.top, T, look.legs, look.legColor, look.shoes, look.skin, !!look.tie, look.glasses]), list = skin(body, (at) => {
       let b = B(); b.box(cloth, 0, 3.12, 0, W * 2, 2.06, 0.9, { r: 0.09, c: boost(T) }); b.box(hard, 0, 2.12, 0, W * 2 + 0.02, 0.14, 0.92, { r: 0.03, c: '#1b1512' }); b.box(hard, 0, 2.12, 0.47, 0.26, 0.17, 0.05, { r: 0.02, c: '#b9b2a2' });
       if (look.top === 'hoodie') {
@@ -102,19 +108,19 @@ export class Avatar {
         for (const q of [-1, 1]) { b.add(cloth, new THREE.CapsuleGeometry(0.026, 0.55, 3, 6), M4(q * 0.17, 3.66, 0.475), { c: '#fff' }); b.box(hard, q * 0.17, 3.33, 0.475, 0.06, 0.1, 0.06, { r: 0.01, c: '#c9ccd2' }); }
       } else if (bare) b.add(cloth, new THREE.TorusGeometry(0.4, 0.045, 8, 26).rotateX(Math.PI / 2), M4(0, 4.15, 0), { c: boost(shade(T, 0.75)) });
       else {
-        if (look.top === 'suit') { b.add(cloth, new THREE.ShapeGeometry(new THREE.Shape([[-0.34, 0], [0.34, 0], [0, -1.15]].map((q) => new THREE.Vector2(...q)))), M4(0, 4.12, 0.457), { c: '#fff' }); for (const q of [-1, 1]) b.box(cloth, q * 0.27, 3.6, 0.465, 0.2, 1.2, 0.04, { r: 0.015, rz: -q * 0.29, c: boost(shade(T, 0.8)) }); }
+        if (look.top === 'suit' || vest) { b.add(cloth, new THREE.ShapeGeometry(new THREE.Shape([[-0.34, 0], [0.34, 0], [0, -1.15]].map((q) => new THREE.Vector2(...q)))), M4(0, 4.12, 0.457), { c: '#fff' }); for (const q of [-1, 1]) b.box(cloth, q * 0.27, 3.6, 0.465, 0.2, 1.2, 0.04, { r: 0.015, rz: -q * 0.29, c: boost(shade(T, 0.8)) }); }
         else for (let i = 0; i < 4; i++) b.add(hard, new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateX(Math.PI / 2), M4(0, 3.75 - i * 0.42, 0.46), { c: '#d8d4c8' });
         for (const q of [-1, 1]) b.box(cloth, q * 0.2, 4.05, 0.47, 0.44, 0.17, 0.07, { r: 0.02, rz: q * 0.42, c: '#fff' });
       }
-      if (look.tie) { const s = new THREE.Shape(); s.moveTo(-0.08, 0); s.lineTo(0.08, 0); s.lineTo(0.17, -1.2); s.lineTo(0, -1.4); s.lineTo(-0.17, -1.2); s.closePath(); b.add(hard, new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }), M4(0, 3.95, 0.475), { c: '#a3202c' }); b.box(hard, 0, 4.0, 0.51, 0.22, 0.19, 0.1, { r: 0.03, c: '#8a1a25' }); }
+      if (look.tie) { for (const [c, p] of TIE) b.add(hard, new THREE.ExtrudeGeometry(new THREE.Shape(p.map((q) => new THREE.Vector2(...q))), { depth: 0.035, bevelEnabled: false }), M4(0, 3.95, 0.475), { c }); b.box(hard, 0, 4.0, 0.51, 0.27, 0.21, 0.1, { r: 0.03, c: '#b3202e' }); }
       if (skirt) { const g = new THREE.CylinderGeometry(1.28, 1.62, 0.95, 4, 1).toNonIndexed(); g.computeVertexNormals(); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.6); b.add(cloth, g, M4(0, 1.85, 0), { c: boost(look.legColor) }); }
       at(0, b);
       [0, 1].forEach((i) => {
         const pants = skirt ? skinM : denim, pc = skirt ? look.skin : shade(look.legColor, 2.4);
         const round = (q, w, d, m, c) => q.add(m, new THREE.CylinderGeometry(d / 2 - 0.004, d / 2 - 0.004, w - 0.06, 18).rotateZ(Math.PI / 2), null, { c });
-        b = B(); b.box(cloth, 0, -0.095, 0, 0.86, 1.13, 0.9, { r: 0.09, c: boost(T) }); at(2 + i, b);
-        b = B(); round(b, 0.83, 0.87, bare ? skinM : cloth, bare ? look.skin : boost(T));
-        if (bare) b.box(skinM, 0, -0.42, 0, 0.81, 1.02, 0.85, { r: 0.08, c: look.skin }); else { b.box(cloth, 0, -0.29, 0, 0.86, 0.72, 0.9, { r: 0.08, c: boost(T) }); b.box(cloth, 0, -0.6, 0, 0.88, 0.14, 0.92, { r: 0.04, c: boost(shade(T, 0.82)) }); b.box(skinM, 0, -0.72, 0, 0.8, 0.44, 0.84, { r: 0.08, c: look.skin }); }
+        b = B(); b.box(cloth, 0, -0.095, 0, 0.86, 1.13, 0.9, { r: 0.09, c: boost(TS) }); at(2 + i, b);
+        b = B(); round(b, 0.83, 0.87, bare ? skinM : cloth, bare ? look.skin : boost(TS));
+        if (bare) b.box(skinM, 0, -0.42, 0, 0.81, 1.02, 0.85, { r: 0.08, c: look.skin }); else { b.box(cloth, 0, -0.29, 0, 0.86, 0.72, 0.9, { r: 0.08, c: boost(TS) }); b.box(cloth, 0, -0.6, 0, 0.88, 0.14, 0.92, { r: 0.04, c: boost(shade(TS, 0.82)) }); b.box(skinM, 0, -0.72, 0, 0.8, 0.44, 0.84, { r: 0.08, c: look.skin }); }
         at(4 + i, b);
         b = B(); b.box(pants, 0, -0.5, 0, 0.89, 1.12, 0.9, { r: 0.07, c: pc }); at(6 + i, b);
         b = B(); round(b, 0.88, 0.88, pants, pc); b.box(pants, 0, -0.4, 0, 0.89, 0.92, 0.9, { r: 0.07, c: pc }); if (skirt) b.box(cloth, 0, -0.62, 0, 0.9, 0.4, 0.91, { r: 0.05, c: '#fff' });
@@ -159,17 +165,19 @@ export class Avatar {
     if (dash) { n.pitch = 0.62; n.sL = n.sR = -1.1; n.rL = n.rR = 0.35; n.hp = -0.45; }
     if (act) { n.hR = 1.35; n.kR = 0.1; n.sL = 1.0; n.pitch = -0.16; }
     if (stun) { const q = this.idle * 23; n.sL = Math.sin(q) * 1.3; n.sR = Math.cos(q * 1.1) * 1.3; n.rL = n.rR = 1.1; n.pitch = -0.3; n.roll = Math.sin(q * 0.5) * 0.25; }
+    n.lie = 0; if (st.f & 32) { const q = Math.sin(this.idle * 5) * 0.16; n.lie = 1; n.pitch = n.roll = n.bob = n.twist = 0; n.rL = 1.25 + q; n.rR = 1.25 - q; n.sL = n.sR = 0.1; n.eL = n.eR = 0.3; n.hL = 0.12 + q; n.hR = 0.12 - q; n.kL = 0.25; n.kR = 0.4; } // сбили: лежит на спине
+    if (st.f & 64) { n.lie = 0.66; n.pitch = n.roll = n.bob = n.twist = 0; n.hL = 0.25; n.hR = 0.9; n.kL = 0.05; n.kR = 1.3; n.sL = -0.9; n.sR = 0.5; n.rL = 0.6; n.rR = 0.9; n.eL = n.eR = 0.2; } // подкат: ногами вперёд
     if (this.mode === 'carry') { n.sL = n.sR = 2.75; n.rL = n.rR = 0.12; n.eL = n.eR = 0.3; }
     if (this.mode === 'push') { n.sL = n.sR = 0.95 + s * 0.06; n.eL = n.eR = 0.35; n.rL = n.rR = -0.12; n.pitch += 0.1; }
     if (this.mode === 'sit') { n.hL = n.hR = 1.45; n.kL = n.kR = 0.75; n.sL = 1.15 + this.trn * 0.06; n.sR = 1.15 - this.trn * 0.06; n.eL = n.eR = 0.45; n.rL = n.rR = -0.16; n.pitch = clamp(this.acc * -0.012, -0.12, 0.16); n.roll = clamp(this.trn * 0.05, -0.22, 0.22); n.bob = 0; n.twist = 0; }
     if (this.dance > 0 && A < 0.25 && on) { this.dance -= dt; const q = this.idle * 8.5, k = Math.floor(this.idle / 1.5) % 3; n.bob = Math.abs(Math.sin(q)) * 0.3; n.twist = Math.sin(q) * 0.35; n.hL = Math.max(0, Math.sin(q)) * 0.5; n.hR = Math.max(0, -Math.sin(q)) * 0.5; n.kL = n.hL * 1.6; n.kR = n.hR * 1.6; if (k === 0) { n.sL = 2.6 + Math.sin(q) * 0.3; n.sR = 2.6 - Math.sin(q) * 0.3; } else if (k === 1) { n.rL = 1.4 + Math.sin(q) * 0.5; n.rR = 1.4 - Math.sin(q) * 0.5; n.eL = n.eR = 1.2; } else { n.sL = 1.3 + Math.sin(q); n.sR = 1.3 - Math.sin(q); n.eL = n.eR = 0.9; } n.hy = Math.sin(q * 0.5) * 0.4; this.face('joy'); } else if (this.dance > 0 && A > 0.4) this.dance = 0;
-    const k = 1 - Math.exp(-dt * (stun || act || dash ? 26 : 16)), a = this.a; for (const q in n) a[q] = (a[q] ?? n[q]) + (n[q] - (a[q] ?? n[q])) * k; this.pose(a);
-    const mood = stun || (!on && st.vy < -9) ? 'fear' : this.mood ?? 'calm'; if (!(this.dance > 0)) this.face(mood, mood === 'calm' && this.idle % 3.7 < 0.12);
+    const k = 1 - Math.exp(-dt * (stun || act || dash || st.f & 96 ? 26 : 16)), a = this.a; for (const q in n) a[q] = (a[q] ?? n[q]) + (n[q] - (a[q] ?? n[q])) * k; this.pose(a);
+    const mood = stun || st.f & 32 || (!on && st.vy < -9) ? 'fear' : this.mood ?? 'calm'; if (!(this.dance > 0)) this.face(mood, mood === 'calm' && this.idle % 3.7 < 0.12);
     const fl = floor ?? 0, h = st.y - 0.87 - fl; this.shadow.position.y = -h + 0.015; if (this.ring) this.ring.position.y = -h + 0.022; const fade = clamp(1 - h / 3.5, 0.25, 1); this.shadow.scale.setScalar(fade); this.shadow.visible = h > -0.4; if (this.ring) this.ring.visible = h > -0.4;
   }
   pose(a) {
     this.hip[0].rotation.set(-a.hL, 0, 0.02); this.hip[1].rotation.set(-a.hR, 0, -0.02); this.kn[0].rotation.x = a.kL; this.kn[1].rotation.x = a.kR; this.sh[0].rotation.set(-a.sL, 0, a.rL); this.sh[1].rotation.set(-a.sR, 0, -a.rR); this.el[0].rotation.x = -a.eL; this.el[1].rotation.x = -a.eR;
-    this.lean.rotation.set(a.pitch, a.twist, a.roll); this.lean.position.y = -a.bob * 0.5 + this.sq * 0; this.lean.scale.set(1 - this.sq * 0.5, 1 + this.sq, 1 - this.sq * 0.5); this.head.rotation.set(a.hp - a.pitch * 0.55, a.hy - a.twist, 0, 'YXZ');
+    const lie = a.lie ?? 0; this.lean.rotation.set(a.pitch - (lie * Math.PI) / 2, a.twist, a.roll); this.lean.position.set(0, -a.bob * 0.5 + lie * 0.46, lie * 2.1); this.lean.scale.set(1 - this.sq * 0.5, 1 + this.sq, 1 - this.sq * 0.5); this.head.rotation.set(a.hp - a.pitch * 0.55, a.hy - a.twist, 0, 'YXZ');
   }
   /** тело становится настоящими частями на шарнирах */
   ragdoll(ph, st, kick = 1) {

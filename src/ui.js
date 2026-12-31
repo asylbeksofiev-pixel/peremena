@@ -85,7 +85,7 @@ export function roster() { if (!A.s?.host) again(); }
 export function taken(m) { toast(`«${m.name}» уже играет. Выбери другого ученика или измени имя.`); input.two = A.s.joined.has(1); who(m.slot); }
 
 const SKIN = ['#f7d3b5', '#eebd98', '#dca57c', '#c98f66', '#a06a45', '#6f4630'], HCOL = ['#17151a', '#3a2318', '#6b3a22', '#a8642e', '#d9b36a', '#b8b4ae', '#a33a2a', '#3b5fb5'], CLOTH = ['#1f5fd6', '#e5484d', '#f2b01e', '#2f8f4e', '#7b4fd0', '#e0752c', '#189a94', '#f1f2f4', '#23262e', '#d8599a'], LEGC = ['#1a1c26', '#34507f', '#5b5f68', '#6b4a35', '#b9a27a', '#7a2d3a'];
-const HN = { short: 'Короткие', straight: 'Чёлка', wavy: 'Кудри', long: 'Длинные', pony: 'Хвост', none: 'Без волос' }, TN = { hoodie: 'Худи', tee: 'Футболка', shirt: 'Рубашка', suit: 'Костюм' };
+const HN = { short: 'Короткие', straight: 'Чёлка', wavy: 'Кудри', long: 'Длинные', pony: 'Хвост', none: 'Без волос' }, TN = { vest: 'Школьная форма', shirt: 'Рубашка', suit: 'Пиджак', hoodie: 'Худи', tee: 'Футболка' };
 function editor(from) {
   const isNew = !from; let l = cleanLook(from ?? { ...DEFAULT, name: '', skin: SKIN[1], hair: HAIR[(Math.random() * 5) | 0], hairColor: HCOL[(Math.random() * 3) | 0], topColor: CLOTH[(Math.random() * 7) | 0] }); if (isNew) l.name = ''; edit = 'edit'; const st = A.stage(true), old = from?.name, upd = (o) => { l = { ...l, ...o }; st.show(l); }; upd({});
   const colors = (title, key, list) => h('fieldset', h('legend', title), h('div.sw', list.map((c, i) => h('button.dot', { type: 'button', 'aria-label': title + ' ' + (i + 1), 'aria-pressed': l[key] === c, style: { background: c }, onclick: (e) => { for (const x of e.currentTarget.parentNode.children) x.setAttribute('aria-pressed', x === e.currentTarget); upd({ [key]: c }); play('click'); } }))));
@@ -143,7 +143,7 @@ const keys = () => {
 };
 const keyRow = () => h('p.keys', keys().map(([k, t]) => h('span', k.map((q) => h('kbd', q)), t)));
 /** футбол: за кого я и куда бить */
-const side = () => { const s = A.s; if (s.mode.id !== 'ball') return ''; const me = [...s.players.values()].filter((p) => p.conn === s.me).map((p) => [p, s.g.tm?.[s.phase.ids.indexOf(p.id)]]).filter((q) => q[1]); return me.map(([p, t]) => `${me.length > 1 ? p.look.name : 'Ты'} за ${t === '0' ? 'красных: бей в синие ворота справа' : 'синих: бей в красные ворота слева'}.`).join(' '); };
+const side = () => { const s = A.s; if (s.mode.id !== 'ball') return ''; const me = [...s.players.values()].filter((p) => p.conn === s.me).map((p) => [p, s.g.tm?.[s.phase.ids.indexOf(p.id)]]).filter((q) => q[1]); return me.map(([p, t]) => `${me.length > 1 ? p.look.name : 'Ты'} за ${t === '0' ? 'красных: бей в синие ворота' : 'синих: бей в красные ворота'}.`).join(' '); };
 const rules = (m) => [h('p.goal', m.rule), side() && h('p.team', side()), h('ul.how', m.how.map((t) => h('li', t)), m.rounds && h('li', `Раундов ${m.rounds}, за место в каждом дают очки.`)), keyRow()];
 /** «?» или H: правила той игры, что сейчас идёт, или как всё устроено во дворе */
 function help() {
@@ -160,7 +160,7 @@ export function phase(m, fresh) {
   if (fresh || (m.phase !== 'intro' && HU.ph !== m.seed + m.phase)) over.replaceChildren(); if (modal.querySelector('.menuGames') && !hub) close();
   if (m.phase === 'intro' && fresh) { toasts.replaceChildren(); if (m.rd && m.rd.i > 1) over.replaceChildren(h('div.card.sm', h('h2', 'Раунд ' + m.rd.i))); else { play('bell'); over.replaceChildren(h('div.card', h('img', { src: shot(m.mode), alt: '', onerror: (e) => e.target.remove() }), h('div', m.cup && h('p.sub', `Кубок, игра ${m.cup.i + 1} из ${m.cup.list.length}`), h('h2', mode.name), rules(mode), seat && h('div.ready', btn('.blue', 'Понятно, играем' + (touch ? '' : ' (пробел)'), () => { s.cmd({ t: 'go' }); input.free = !mode.raw && !mode.flat; input.lock?.(); }), h('span'))))); over.firstChild.classList.add('rule'); readyRow(); } }
   if (HU.ph === m.seed + m.phase && !fresh) return; HU.ph = m.seed + m.phase; // повтор того же состояния: праздновать второй раз не надо
-  if (m.phase === 'play') { play('go'); big('Поехали!', 'go'); } if (m.phase === 'round') { const p = s.players.get(m.result?.[0]?.id); over.replaceChildren(h('div.card.sm', { style: { '--c': COLORS[p?.c ?? 0] } }, p && face(p.look, p.c), h('h2', (p?.look.name ?? '') + ' берёт раунд'))); play('lap'); }
+  if (m.phase === 'play') { play('go'); big('Поехали!', 'go'); } if (m.phase === 'round') { toasts.replaceChildren(); const p = s.players.get(m.result?.[0]?.id); over.replaceChildren(h('div.card.sm', { style: { '--c': COLORS[p?.c ?? 0] } }, p && face(p.look, p.c), h('h2', (p?.look.name ?? '') + ' берёт раунд'))); play('lap'); }
   if (m.phase === 'result') { toasts.replaceChildren(); results(m); } if (m.phase === 'final') { play('win'); final(m); }
 }
 const idle = () => (A.s.host ? 'Встаньте вместе у экрана или выбери игру' : 'Встаньте вместе у экрана, чтобы начать игру');

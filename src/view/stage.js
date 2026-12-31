@@ -1,15 +1,13 @@
-// Примерочная: уголок класса, где выбирают себя. И портреты для списков.
-import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, flat, ground, inst, mat, mesh, put, windowMat } from './kit.js';
+// Примерочная: школьный коридор, где выбирают себя. И портреты для списков.
+import { THREE } from './engine.js';
+import { Batch, M4, flat, ground, mat, put } from './kit.js';
 import { Avatar } from './avatar.js';
-import { ICONS, chalk } from './common.js';
+import { door, lockers, plant } from './common.js';
 export function stage(eng) {
   const scene = new THREE.Scene(), b = new Batch(), pl = mat('plaster', { size: 3 });
-  eng.mood(scene, { sun: [-0.7, 0.62, 0.75], sunCol: '#ffd9ac', sunI: 3.6, env: 0.42, sky: false, bg: '#cbbfa8', fog: '#cbbfa8', fogR: [20, 60], span: 7, hemi: ['#dbe6f5', '#8a6a48', 0.7], exp: 1.02 });
-  ground(scene, mat('floor'), 16, 12, 0, 0, 1); b.box(pl, 0, 2.6, -3.1, 16, 2.6, 0.2, { c: '#f3ead6' }); b.box(pl, 0, 0.72, -3.1, 16, 1.44, 0.2, { c: '#7fae9a' }); b.box(flat('#3c5e54'), 0, 1.44, -2.99, 16, 0.05, 0.02); b.box(mat('planks'), 0, 0.09, -2.97, 16, 0.18, 0.05, { c: '#b98350' });
-  const wood = mat('planks', { size: 0.8 }); for (const s of [-1, 1]) { b.box(wood, s * 2.32, 2.05, -2.95, 0.09, 1.75, 0.09, { c: '#c98f58' }); b.box(wood, 0, 2.05 + s * 0.85, -2.95, 4.7, 0.09, 0.09, { c: '#c98f58' }); } b.box(wood, 0, 1.15, -2.86, 4.5, 0.04, 0.16, { c: '#c98f58' }); b.box(flat('#fff'), 0.7, 1.19, -2.85, 0.12, 0.025, 0.025, { ry: 0.4 }); b.box(flat('#d9b066'), -0.9, 1.21, -2.85, 0.2, 0.07, 0.09);
-  mesh(scene, new THREE.PlaneGeometry(4.6, 1.66), patch(new THREE.MeshStandardMaterial({ roughness: 0.9, map: canvasTex(1380, 498, (g, W, H) => { g.fillStyle = '#1f382f'; g.fillRect(0, 0, W, H); for (let i = 0; i < 24; i++) { g.strokeStyle = 'rgba(215,228,220,.035)'; g.lineWidth = 50; g.beginPath(); g.moveTo(Math.random() * W, Math.random() * H); g.lineTo(Math.random() * W, Math.random() * H); g.stroke(); } let x = 34; for (const id of ['race', 'ball', 'tanks']) { g.save(); g.translate(x, 60); g.scale(0.78, 0.78); ICONS[id](chalk(g, '#f3f1e7', 6, x)); g.restore(); x += 176; } x = 830; for (const id of ['potato', 'sumo', 'buns']) { g.save(); g.translate(x, 60); g.scale(0.78, 0.78); ICONS[id](chalk(g, '#f3f1e7', 6, x)); g.restore(); x += 180; } chalk(g).crumbs(W, H); }) })), 0, 2.05, -2.96, { cast: false });
-  b.build(scene); put(scene, 'schooldesk_01', [M4(-2.7, 0, -1.7, 0.25), M4(2.8, 0, -1.9, -0.2)], { fit: [1, 0.76] }); put(scene, 'schoolchair_01', [M4(-2.8, 0, -1.0, 2.9), M4(3.0, 0, -1.1, 3.4)], { fit: [1, 0.86] }); put(scene, 'korean_fire_extinguisher_01', [M4(3.9, 0, -2.7, 0.4)], { fit: [1, 0.62] });
+  eng.mood(scene, { sun: [-0.55, 0.62, 0.75], sunCol: '#fff0d8', sunI: 3.1, env: 0.55, sky: false, bg: '#dfe6e8', fog: '#dfe6e8', fogR: [20, 60], span: 7, hemi: ['#eaf1fa', '#b9a98f', 0.9], exp: 0.95 });
+  ground(scene, mat('tiles', { size: 2.4 }), 24, 14, 0, 0, 1); b.box(pl, 0, 2.9, -3.1, 24, 2.9, 0.2, { c: '#eef1f1' }); b.box(pl, 0, 0.72, -3.1, 24, 1.44, 0.2, { c: '#b9d5e4' }); b.box(flat('#ee8a2c', { roughness: 0.5 }), 0, 1.45, -2.99, 24, 0.07, 0.03); b.box(flat('#f4f5f3'), 0, 0.08, -2.97, 24, 0.16, 0.05);
+  lockers(b, M4(-1.6, 0, -3, 0), 13, 0, { seed: 1 }); lockers(b, M4(6.4, 0, -3, 0), 7, 0, { seed: 2 }); door(b, 3.45, -2.98, 0); plant(b, 4.55, 0, -2.5, 3, 2); b.build(scene); put(scene, 'painted_wooden_bench', [M4(-3.4, 0, -2.1)], { fit: [0, 1.9] });
   const st = { av: null, spin: 0.35, t: 0, scene, exp: eng.exp, vig: eng.vig, tint: eng.tint };
   st.show = (look, color = 0) => { if (st.av) { st.av.dress(look); return; } st.av = new Avatar(look, color, { plain: true }); scene.add(st.av.root); };
   st.update = (dt) => { st.t += dt; if (st.av) { st.av.idle += 0; st.av.update(dt, { x: 0, y: 0.87, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, f: 1 }); st.av.root.rotation.y = st.spin + Math.sin(st.t * 0.6) * 0.12; } };
