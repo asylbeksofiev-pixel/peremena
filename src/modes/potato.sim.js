@@ -17,6 +17,7 @@ export default {
   },
   give(g, p) { g.st.h = p.id; g.st.since = g.t; },
   tick(g, dt) {
+    if (g.live.length <= 1) return g.finish();
     const s = g.st, holder = g.live.find((p) => p.id === s.h);
     for (const p of g.live) {
       if (dash(p, p.inp, 9)) g.ev('dash', { id: p.id });
@@ -39,7 +40,6 @@ export default {
       for (const o of g.objs) { const u = o.b.translation(), dx = u.x - t.x, dz = u.z - t.z, l = Math.hypot(dx, dz) || 1, k = clamp(1 - l / 6, 0, 1); if (k) { o.b.applyImpulse({ x: (dx / l) * 260 * k, y: 190 * k, z: (dz / l) * 260 * k }, true); o.b.applyTorqueImpulse({ x: (g.rnd() - 0.5) * 60 * k, y: (g.rnd() - 0.5) * 60 * k, z: (g.rnd() - 0.5) * 60 * k }, true); } }
       for (const q of g.live) if (q !== holder) { const u = q.b.translation(), l = Math.hypot(u.x - t.x, u.z - t.z); if (l < 4.5) knock(q, u.x - t.x, u.z - t.z, 11 * (1 - l / 6), 4, 0.5); }
       g.out(holder, 'boom'); s.h = 0; s.wait = 1.6;
-      if (g.live.length <= 1) g.finish();
     }
   },
   snap: (g) => ({ h: g.st.h, k: g.st.h ? +clamp(1 - g.st.left / g.st.fuse, 0, 1).toFixed(2) : 0 }),

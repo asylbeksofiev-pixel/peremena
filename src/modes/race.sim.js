@@ -47,7 +47,7 @@ export default {
   },
   tick(g, dt) {
     for (const p of g.live) {
-      drive(g.ph, p, p.done ? { x: 0, z: 0.4, press: false } : p.inp, dt);
+      drive(g.ph, p, p.done ? { x: 0, z: 0, press: false } : p.inp, dt);
       if (p.fire) { p.fire = false; g.ev('nitro', { id: p.id }); }
       const t = p.b.translation(); let b = p.k, d = 1e9;
       for (let q = -5; q <= 7; q++) { const i = (p.k + q + N) % N, e = (TRACK[i].x - t.x) ** 2 + (TRACK[i].z - t.z) ** 2; if (e < d) { d = e; b = i; } }

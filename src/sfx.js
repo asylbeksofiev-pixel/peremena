@@ -2,7 +2,7 @@
 let ac, out, mus, noise, on = localStorage.getItem('prmn-snd') !== '0', music = localStorage.getItem('prmn-mus') !== '0';
 export const sound = { get on() { return on; }, get music() { return music; }, set(v) { on = v; localStorage.setItem('prmn-snd', v ? 1 : 0); if (out) out.gain.value = on ? 0.55 : 0; }, setMusic(v) { music = v; localStorage.setItem('prmn-mus', v ? 1 : 0); if (mus) mus.gain.value = music ? 0.16 : 0; } };
 export function wake() { // звук разрешён только после первого нажатия
-  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  if (ac) { if (ac.state !== 'running') ac.resume(); return; }
   const AC = window.AudioContext ?? window.webkitAudioContext; if (!AC) return; ac = new AC();
   const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; c.connect(ac.destination); out = ac.createGain(); out.gain.value = on ? 0.55 : 0; out.connect(c); mus = ac.createGain(); mus.gain.value = music ? 0.16 : 0; mus.connect(c);
   noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; loop();

@@ -6,6 +6,7 @@ import { boardSpots } from '../modes/hub.sim.js';
 
 export const MAX = 8;
 export const VERSION = 1;
+const fives = (p) => p.grades.filter((g) => g === 5).length;
 export const GRADE = [5, 4, 3, 2]; // место -> оценка в дневник
 const INTRO = 5.2, RESULT = 7.5, FINAL = 14;
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
@@ -23,9 +24,10 @@ export class Room {
   join(conn, slot, look) {
     look = cleanLook(look);
     let p = [...this.players.values()].find((q) => q.conn === conn && q.slot === slot);
+    if (conn !== null && this.humans().some((q) => q !== p && q.look.name.toLowerCase() === look.name.toLowerCase())) return this.out.send(conn, { t: 'taken', slot, name: look.name }); // двух одинаковых учеников не бывает
     if (p) p.look = look;
     else {
-      if (this.players.size >= MAX) { const bot = [...this.players.values()].reverse().find((q) => q.bot); if (bot) this.drop(bot.id); else return this.out.send(conn, { t: 'full' }); }
+      if (this.players.size >= MAX) { const bot = [...this.players.values()].reverse().find((q) => q.bot); if (bot) this.drop(bot.id); else return this.out.send(conn, { t: 'full', slot }); }
       const used = new Set([...this.players.values()].map((q) => q.c)); let c = 0; while (used.has(c)) c++;
       p = { id: this.nextId++, conn, slot, look, bot: conn === null, c, total: 0, grades: [], inp: idle(), q: 0, n: 0, ack: 0 };
       this.players.set(p.id, p);
@@ -40,7 +42,7 @@ export class Room {
     this.players.delete(id);
     const g = this.g, q = g.ps.find((a) => a.id === id);
     if (q) {
-      if (this.phase === 'play' && this.mode !== hub) { if (q.alive) g.out(q, 'left'); q.gone = true; }
+      if (this.mode !== hub) { if (q.alive) g.out(q, 'left'); q.gone = true; }
       else { if (q.b) g.ph.w.removeRigidBody(q.b); g.ps = g.ps.filter((a) => a !== q); }
       g.live = g.ps.filter((a) => a.alive);
     }
@@ -64,7 +66,9 @@ export class Room {
     if (!m || typeof m !== 'object') return;
     const host = conn === 'host', mine = (slot) => [...this.players.values()].find((p) => p.conn === conn && p.slot === slot);
     switch (m.t) {
-      case 'hi': return this.out.send(conn, { t: 'welcome', v: VERSION, you: conn, roster: this.roster, list: this.list(), ...this.state() });
+      case 'hi': for (const p of this.players.values()) if (p.conn === conn) p.q = p.n = 0; // страницу обновили: счёт команд начинается заново
+        if (!host && ![...this.players.values()].some((p) => p.conn === conn)) this.onGuest?.();
+        return this.out.send(conn, { t: 'welcome', v: VERSION, you: conn, roster: this.roster, list: this.list(), ...this.state() });
       case 'join': if (m.slot === 0 || m.slot === 1) { const p = this.join(conn, m.slot, m.look); if (p && m.keep && !host) this.onKeep?.(p.look); } return;
       case 'quit': { const p = mine(m.slot); return p && this.drop(p.id); }
       case 'in':
@@ -136,13 +140,14 @@ export class Room {
   addToHub(pl) { const g = this.g, p = this.fresh(pl); g.ps.push(p); g.live.push(p); hub.join(g, p, g.ps.length); }
   finish(score, label) {
     const ps = this.g.ps.filter((p) => !p.gone).map((p) => ({ id: p.id, s: score(p), label: label?.(p) ?? '' })).sort((a, b) => b.s - a.s);
+    if (!ps.length) { this.cup = null; return this.load('hub'); }
     let place = 0;
     if (this.rd) { // несколько раундов: за место в каждом дают очки
       ps.forEach((p, i) => { if (i && p.s < ps[i - 1].s) place = i; this.rd.pts[p.id] = (this.rd.pts[p.id] ?? 0) + ps.length - place; });
       if (this.rd.i < this.rd.n) { this.phase = 'round'; this.left = 2.4; this.result = [{ id: ps[0].id }]; return this.out.all({ t: 'phase', ...this.state() }); }
       ps.forEach((p) => { p.s = this.rd.pts[p.id]; p.label = p.s + ' очк.'; }); ps.sort((a, b) => b.s - a.s); place = 0;
     }
-    ps.forEach((p, i) => { if (i && p.s < ps[i - 1].s) place = i; p.place = place; p.grade = GRADE[Math.min(place, 3)]; const pl = this.players.get(p.id); if (pl) { pl.total += p.grade; pl.grades.push(p.grade); } });
+    ps.forEach((p, i) => { if (i && p.s < ps[i - 1].s) place = i; p.place = place; p.grade = GRADE[this.mode.teams ? Math.min(place, 1) * 2 : Math.min(place, 3)]; const pl = this.players.get(p.id); if (pl) { pl.total += p.grade; pl.grades.push(p.grade); } });
     this.result = ps.map(({ id, place, grade, label }) => ({ id, place, grade, label }));
     this.phase = 'result'; this.left = RESULT;
     this.sendPlayers(); this.out.all({ t: 'phase', ...this.state() });
@@ -150,7 +155,7 @@ export class Room {
   next() {
     if (this.phase === 'round') { this.rd.i++; return this.load(this.mode.id, true); }
     if (this.phase === 'result' && this.cup && ++this.cup.i < this.cup.list.length) return this.startGame(this.cup.list[this.cup.i]);
-    if (this.phase === 'result' && this.cup) { this.podium = [...this.players.values()].sort((a, b) => b.total - a.total).map((p) => p.id); return this.load('hub'); }
+    if (this.phase === 'result' && this.cup) { this.podium = [...this.players.values()].sort((a, b) => b.total - a.total || fives(b) - fives(a)).map((p) => p.id); return this.load('hub'); }
     this.cup = null; this.podium = null; this.load('hub'); this.syncBots();
   }
   state() {

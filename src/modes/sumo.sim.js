@@ -39,7 +39,7 @@ export default {
       if (free.length) { const i = free[(g.rnd() * free.length) | 0]; s[i] = 1; (g.st.fall ??= []).push([i, g.t + 1.4]); g.ev('crack', { i }); }
     }
     while (g.st.fall?.length && g.st.fall[0][1] < g.t) { const [i] = g.st.fall.shift(); s[i] = 2; g.ph.cut(i); g.ev('drop', { i }); }
-    if (g.live.length <= 1) g.finish();
+    if (g.live.length <= 1) g.finish(); else if (g.t > this.time) g.finish((p) => (p.alive ? 1e6 : p.outT)); // устояли до конца: место общее
   },
   snap: (g) => ({ s: g.st.s.join('') }),
   parts: (st) => [...(st.s ?? '')].flatMap((c, i) => (c === '2' ? [i] : [])),

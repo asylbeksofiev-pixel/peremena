@@ -12,7 +12,7 @@ export function level(seed) {
   return { f, c };
 }
 export default {
-  id: 'flip', name: 'Вверх ногами', rule: 'Беги сам не остановишься: кнопка переворачивает гравитацию.', act: 'Переворот', time: 60, flat: true, solo: true,
+  id: 'flip', name: 'Вверх ногами', rule: 'Бежишь без остановки. Кнопка переворачивает гравитацию.', act: 'Переворот', time: 60, flat: true, solo: true,
   cam: { side: true, fov: 40 },
   arena() {},
   start(g) {
@@ -38,12 +38,12 @@ export default {
       p.score = Math.max(p.score, Math.floor(x));
       if (y < -3 || y > H + 3) g.out(p, 'fall'); else if (p.x < s.x - 9.5) g.out(p, 'late');
     }
-    if (g.live.length <= 1) g.finish(); else if (g.t > this.time) g.finish((p) => (p.alive ? 1e6 + p.x : p.outT));
+    if (g.live.length <= 1) g.finish(); else if (g.t > this.time) g.finish((p) => (p.alive ? 1e6 : p.outT));
   },
   snap: (g) => ({ x: +g.st.x.toFixed(2), d: g.ps.map((p) => (p.dir < 0 ? 0 : 1)).join('') }),
   bot(g, p) {
     const s = g.st, a = p.dir < 0 ? s.f : s.c, o = p.dir < 0 ? s.c : s.f, sp = 7.2 + g.t * 0.11, at = (arr, x) => arr[Math.floor(x / CELL)] ?? 1;
-    if (p.ai.at === undefined || p.x > p.ai.at + 3) { p.ai.at = p.x; p.ai.err = g.rnd() < 0.09 + g.t * 0.002 ? 0.3 : 0; } // иногда зевает
+    if (p.ai.at === undefined || p.x > p.ai.at + 3) { p.ai.at = p.x; p.ai.err = g.rnd() < 0.2 + g.t * 0.01 ? 0.3 : 0; } // иногда зевает
     const need = [0.1, 0.22, 0.32].some((k) => at(a, p.x + sp * (k - p.ai.err)) !== 1), ok = [0.3, 0.42, 0.52].every((k) => at(o, p.x + sp * k) === 1);
     return { x: 0, z: 0, press: need && (ok || at(a, p.x + sp * 0.12) !== 1) && p.on };
   },

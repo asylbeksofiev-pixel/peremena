@@ -3,9 +3,10 @@
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 export const ALPHABET = 'ABCEHKMPTYX346789'; // только буквы, одинаковые в русской и латинской раскладке
-export const newCode = () => [...crypto.getRandomValues(new Uint32Array(5))].map((v) => ALPHABET[v % ALPHABET.length]).join('');
+export const LEN = 6;
+export const newCode = () => [...crypto.getRandomValues(new Uint32Array(LEN))].map((v) => ALPHABET[v % ALPHABET.length]).join('');
 const CYR = { А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', К: 'K', М: 'M', Р: 'P', Т: 'T', У: 'Y', Х: 'X' };
-export const fixCode = (s) => [...String(s).toUpperCase()].map((c) => CYR[c] ?? c).filter((c) => ALPHABET.includes(c)).join('').slice(0, 5);
+export const fixCode = (s) => [...String(s).toUpperCase()].map((c) => CYR[c] ?? c).filter((c) => ALPHABET.includes(c)).join('').slice(0, LEN);
 
 const te = new TextEncoder(), td = new TextDecoder();
 const cat = (...a) => { const r = new Uint8Array(a.reduce((n, b) => n + b.length, 0)); let i = 0; for (const b of a) { r.set(b, i); i += b.length; } return r; };
@@ -98,7 +99,11 @@ class Link {
   close() { this.dead = true; this.pc?.close(); }
 }
 
-const base = async (code) => 'prmn1/' + hex(await hash('room:' + code)).slice(0, 28);
+/** Адрес комнаты у посредника. Считается нарочно медленно, чтобы по адресу нельзя было быстро перебрать коды. */
+async function base(code) {
+  const k = await crypto.subtle.importKey('raw', te.encode(code), 'PBKDF2', false, ['deriveBits']);
+  return 'prmn2/' + hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('peremena-room'), iterations: 400000 }, k, 112)));
+}
 const ID = 12; // длина номера гостя в байтах
 
 /** лица большие, поэтому каждое уходит собеседнику один раз, а в списках остаётся короткий ключ */
@@ -123,7 +128,7 @@ export class HostNet {
     let key; try { key = await sharedKey(this.pair, theirs, this.code); } catch { return; }
     if (this.links.get(id)?.theirs === theirs) return;
     old?.close();
-    const l = new Link(key, mq, to, '', false, { msg: (m) => this.h.msg(id, m), mode: (m) => this.h.mode?.(id, m) });
+    const l = new Link(key, mq, to, '', false, { msg: (m) => (m?.t === 'bye' ? this.drop(id) : this.h.msg(id, m)), mode: (m) => this.h.mode?.(id, m) });
     l.theirs = theirs; l.faces = new Set(); this.links.set(id, l); reply();
   }
   pack(l, m) {
@@ -153,8 +158,9 @@ export class GuestNet {
     this.since = performance.now(); this.h.state('search');
     this.loop = setInterval(() => {
       const now = performance.now();
-      if (!this.link) { this.mq.forEach((q) => this.hello(q)); if (now - this.since > (this.was ? 8000 : 14000) && !this.told) { this.told = true; this.h.state(this.was ? 'gone' : this.mq.some((q) => q.up) ? 'none' : 'offline'); } }
+      if (!this.link) { this.mq.forEach((q) => this.hello(q)); if (now - this.since > (this.was ? 20000 : 14000) && !this.told) { this.told = true; this.h.state(this.was ? 'gone' : this.mq.some((q) => q.up) ? 'none' : 'offline'); } }
       else if (now - this.link.last > 5000) { this.link.close(); this.link = null; this.since = now; this.told = false; this.h.state('lost'); this.renew(); }
+      else this.link.send({ t: 'p' }); // «я здесь»: пока человек выбирает фото, других сообщений от него нет
     }, 1300);
   }
   async renew() { this.pair = await keyPair(); this.pub = await rawPub(this.pair); }
@@ -175,5 +181,5 @@ export class GuestNet {
   send(m) { this.link?.send(m); }
   fast(m) { this.link?.fast(m); }
   get mode() { return this.link ? (this.link.p2p ? 'p2p' : 'relay') : 'none'; }
-  close() { this.dead = true; clearInterval(this.loop); this.link?.close(); setTimeout(() => this.mq?.forEach((q) => q.close()), 100); }
+  close() { this.dead = true; clearInterval(this.loop); const l = this.link; l?.send({ t: 'bye' }); setTimeout(() => { l?.close(); this.mq?.forEach((q) => q.close()); }, 300); }
 }

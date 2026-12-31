@@ -27,7 +27,7 @@ export class Session {
       this.net = new GuestNet(o.code, { msg: (m) => this.recv(m), state: (s) => { if (s === 'open') this.net.send({ t: 'hi' }); ui.state(s); }, mode: (m) => ui.link?.(m) }); this.code = o.code;
     } else {
       this.room = new Room(R, { send: (c, m) => (c === 'host' ? this.recv(m) : this.net?.send(c, m)), all: (m) => { this.recv(m); this.net?.all(m); }, fast: (m) => { this.recv(m); this.net?.fast(m); } });
-      this.room.onKeep = (look) => ui.keep?.(look); this.room.onKick = (c) => setTimeout(() => this.net?.drop(c), 400);
+      this.room.onKeep = (look) => ui.keep?.(look); this.room.onGuest = () => ui.guest?.(); this.room.onKick = (c) => setTimeout(() => this.net?.drop(c), 400);
       if (kind === 'host') this.open(o.code);
       this.stop = ticker(() => this.room.tick()); this.room.handle('host', { t: 'hi' });
     }
@@ -51,7 +51,8 @@ export class Session {
       case 'roster': return this.setRoster(m.list);
       case 'face': for (const p of this.players.values()) if (p.look.wait === m.k) { p.look = this.look(p.raw); this.ui.dress?.(p); } if (this.rosterRaw) this.setRoster(this.rosterRaw); return this.ui.players();
       case 'ev': return this.ui.ev(m);
-      case 'full': case 'kicked': return this.ui[m.t]();
+      case 'full': case 'taken': this.joined.delete(m.slot); return this.ui[m.t](m);
+      case 'kicked': return this.ui.kicked();
     }
   }
   setRoster(list) { this.rosterRaw = Array.isArray(list) ? list.slice(0, 60) : []; this.roster = this.rosterRaw.map((l) => this.look(l)); this.ui.roster(); }
