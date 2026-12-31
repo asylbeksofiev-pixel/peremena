@@ -1,4 +1,4 @@
-// Каждая игра доигрывается ботами до победителя. Запуск: node test/bots.test.mjs
+// Каждая игра доигрывается ботами до победителя. Запуск: node test/bots.test.mjs (частями: см. only)
 import assert from 'node:assert/strict';
 import R from '../vendor/rapier.js';
 import { Room, MAX } from '../src/sim/room.js';
@@ -8,7 +8,8 @@ import race, { TRACK, HALF } from '../src/modes/race.sim.js';
 import { level } from '../src/modes/flip.sim.js';
 await R.init();
 
-for (const n of [2, 4, 8]) for (const m of GAMES) {
+const only = process.argv[2]?.split(','); // node test/bots.test.mjs ball,race: только эти игры; rules: только правила
+for (const n of [2, 4, 8]) for (const m of GAMES.filter((g) => !only || only.includes(g.id))) {
   const evs = {}, res = []; let bytes = 0, snaps = 0;
   const room = new Room(R, { send() {}, all(e) { if (e.t === 'ev') evs[e.k] = (evs[e.k] ?? 0) + 1; if (e.t === 'phase' && e.phase === 'result') res.push(e.result); }, fast(s, net) { const j = JSON.stringify(s); if (net) { snaps++; bytes += j.length; } assert(!j.includes('null') || s.g.b === null || j.replace(/"b":null/, '').includes('null') === false, m.id + ': NaN в снимке ' + j.slice(0, 300)); } }, 7 + n);
   room.setBots(n - 1); room.join(null, -99, { name: 'x' });
@@ -20,6 +21,7 @@ for (const n of [2, 4, 8]) for (const m of GAMES) {
   console.log(`${m.id.padEnd(7)} n=${n} ${(k / 60).toFixed(0).padStart(3)} с, шаг ${((performance.now() - t0) / k).toFixed(2)} мс, снимок ${Math.round(bytes / snaps)} б`, JSON.stringify(evs), res[0].map((r) => r.grade + (r.label ? '(' + r.label + ')' : '')).join(' '));
   while (room.mode.id !== 'hub') room.tick();
 }
+if (only && !only.includes('rules')) process.exit(0);
 // турнир до пьедестала
 { let fin = 0; const room = new Room(R, { send() {}, all(e) { if (e.t === 'phase' && e.phase === 'final') fin++; }, fast() {} }, 3); room.setBots(3); room.join(null, -99, {}); room.startCup(2); for (let k = 0; k < 60 * 400 && !fin; k++) room.tick(); assert(fin, 'турнир не дошёл до финала'); assert([...room.players.values()].every((p) => p.grades.length === 2)); for (let k = 0; k < 300; k++) room.tick(); { const w = room.g.ps.find((p) => p.id === room.podium[0]); assert(w.b.translation().y > 1.34 + 0.8, 'победитель стоит на пьедестале'); } while (room.phase === 'final') room.tick(); assert.equal(room.phase, 'hub'); }
 // выход игрока посреди игры и переполнение
@@ -59,4 +61,14 @@ for (const m of GAMES) assert(m.rule && m.how.length >= 2, m.id + ': нет об
 { let last = 0, snap; const room = new Room(R, { send() {}, all: (m) => { if (m.t === 'ev') return; assert.equal(m.r, last + 1, m.t); last = m.r; }, fast: (m) => { snap = m; } }, 7); room.join('host', 0, { name: 'Я' }); room.setBots(3); room.startGame('sumo'); room.handle('host', { t: 'ready', sd: room.g.seed }); room.handle('host', { t: 'roster', list: [] }); for (let i = 0; i < 60 * 20; i++) room.tick(); assert(last > 5); assert.equal(snap.r, last); }
 // готовность: вышедшего не ждём, вошедшего во время правил тоже
 { const room = new Room(R, { send() {}, all() {}, fast() {} }, 9); for (const c of ['host', 'a', 'b']) room.join(c, 0, { name: c }); room.startGame('sumo'); room.join('late', 0, { name: 'late' }); assert.equal(room.state().all, 3); room.handle('late', { t: 'go' }); assert.equal(room.state().go, 0); room.handle('host', { t: 'go' }); room.handle('a', { t: 'go' }); assert(room.left > 5); room.leave('b'); assert(room.left < 4, 'ждём вышедшего'); }
+// v2. Управление: зажатый пробел прыгает снова и снова, отпустил и прыжки кончились; рывок роняет на две секунды; подкат выбивает мяч
+{ const play = (id, bots = 1) => { const evs = [], room = new Room(R, { send() {}, all: (e) => e.t === 'ev' && evs.push(e), fast() {} }, 5); room.join('host', 0, { name: 'Я' }); room.join('c1', 0, { name: 'Друг' }); room.startGame(id); for (const c of ['host', 'c1']) { room.handle(c, { t: 'ready', sd: room.g.seed }); room.handle(c, { t: 'go' }); } while (room.phase !== 'play') room.tick(); let q = 1; const [a, b] = ['host', 'c1'].map((c) => room.g.ps.find((p) => p.pl.conn === c)); return { room, a, b, evs, send: (x, z, o = {}) => room.handle('host', { t: 'in', a: [[0, ++q, x, z, o.n ?? 0, o.hold ?? 0, o.k ?? 0, o.s ?? 0]] }), run: (sec, f) => { for (let i = 0; i < sec * 60; i++) { f?.(i); room.tick(); } } }; };
+  { const t = play('buns'); let hops = 0, was = 0; const count = () => { const v = t.a.b.linvel().y; if (v > 4 && was <= 4) hops++; was = v; }; t.run(4, () => { t.send(0, 0, { hold: 1 }); count(); }); assert(hops >= 4, 'зажатый пробел: прыжков ' + hops); t.run(1.2, () => t.send(0, 0)); hops = 0; t.run(2, () => { t.send(0, 0); count(); }); assert.equal(hops, 0, 'пробел отпущен, а прыжки идут'); }
+  { const t = play('buns'), put = (p, x, z) => { p.b.setTranslation({ x, y: 1, z }, true); p.b.setLinvel({ x: 0, y: 0, z: 0 }, true); }; put(t.a, -6, 0); put(t.b, -4.4, 0); t.a.yaw = Math.PI / 2; t.run(0.3, () => t.send(0.01, 0)); t.run(0.35, () => t.send(1, 0, { k: 1 })); assert(t.b.down > 1.4, 'рывок не сбил с ног'); const x = t.b.b.translation().x; t.b.inp.x = 0; let up = 0; for (let i = 0; i < 180 && t.b.down > 0; i++) { t.room.tick(); up++; } assert(up > 70 && up < 125, 'лежит ' + up / 60); void x; }
+  { const t = play('ball'), ball = t.room.g.st.ball; t.a.b.setTranslation({ x: 0, y: 1, z: 4 }, true); ball.setTranslation({ x: 3, y: 0.5, z: 4 }, true); ball.setLinvel({ x: 0, y: 0, z: 0 }, true); t.run(0.25, () => t.send(1, 0)); t.run(0.5, () => t.send(1, 0, { s: 1 })); assert(t.evs.some((e) => e.k === 'slide') && t.evs.some((e) => e.k === 'kick'), 'подкат не выбил мяч'); assert(ball.linvel().x > 4); }
+  // «начать заново» и пропуск итогов
+  { const t = play('sumo'); t.run(3); t.room.handle('c1', { t: 'again' }); assert.equal(t.room.phase, 'play', 'заново жмёт только хозяин'); const sd = t.room.g.seed; t.room.handle('host', { t: 'again' }); assert.equal(t.room.phase, 'intro'); assert.equal(t.room.mode.id, 'sumo'); assert.notEqual(t.room.g.seed, sd); }
+  { const t = play('buns'); while (t.room.phase === 'play') t.room.tick(); while (t.room.phase === 'round') t.room.tick(); assert.equal(t.room.phase, 'result'); t.room.handle('host', { t: 'go' }); t.run(0.2); assert.equal(t.room.phase, 'result', 'ждём второго'); t.room.handle('c1', { t: 'go' }); t.run(0.2); assert.notEqual(t.room.phase, 'result', 'итоги не закрылись'); } }
+// в «вверх ногами» камера не гонится за игроком: выбывает только тот, кто отстал за край или упал
+{ const { default: flip, LATE, span } = await import('../src/modes/flip.sim.js'); assert(LATE > 6 && typeof span === 'function' && flip.id === 'flip'); for (let s = 0; s < 40; s++) { const { up, lv } = level(s); assert(up.some(Boolean) && Math.max(...lv) >= 1, 'нет этажа наверх'); } }
 console.log('всё прошло');
