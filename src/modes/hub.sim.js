@@ -57,7 +57,7 @@ export default {
       walk(g.ph, p, p.inp, dt);
       const t = p.b.translation();
       if (t.y < -6) this.join(g, p, 0);
-      if (p.inp.press) for (const o of g.objs) if (o.k === 'football') { // прыжок у мяча = удар
+      if (p.inp.act) for (const o of g.objs) if (o.k === 'football') {
         const u = o.b.translation(), dx = u.x - t.x, dz = u.z - t.z, l = Math.hypot(dx, dz);
         if (l < 1.25 && u.y < 1.2) { o.b.applyImpulse({ x: (dx / l) * 24, y: 9, z: (dz / l) * 24 }, true); g.ev('kick', { x: u.x, y: u.y, z: u.z, f: 0.7 }); }
       }

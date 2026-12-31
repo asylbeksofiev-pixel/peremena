@@ -1,29 +1,42 @@
 import { LAYER, clamp, wrap, yawQ } from '../sim/phys.js';
-export const HALF = 4.3, LAPS = 3;
-// старт вдоль школы, город, стадион, парк, гаражи с тоннелем и шпилька обратно
-const CTRL = [[-34, -7], [-8, -7], [20, -7], [46, -7], [64, 0], [70, 16], [58, 30], [39, 28], [26, 35], [25, 50], [39, 59], [56, 65], [61, 79], [47, 91], [25, 86], [8, 74], [-10, 70], [-25, 78], [-42, 86], [-58, 78], [-60, 61], [-46, 50], [-30, 45], [-20, 36], [-26, 25], [-42, 22], [-58, 20], [-68, 9], [-60, -5]];
-/** ось трассы: точки, касательные, длина */
+export const HALF = 4.3, LAPS = 3, TALL = 5.4; // полширины дороги, круги, высота коридора
+/**
+ * Трасса идёт по школе: холл, коридор, оранжерея, второй этаж, спортзал, столовая, длинный коридор с шкафчиками.
+ * Углы: [x, z]. Между ними прямые коридоры, на углах плавный поворот.
+ */
+const CTRL = [[-82, 0], [56, 0], [56, 36], [14, 36], [14, 72], [60, 72], [60, 112], [-14, 112], [-14, 40], [-44, 40], [-44, 112], [-82, 112]], ROUND = 11.5;
+/** большие комнаты, через которые едем: [имя, x0, x1, z0, z1, высота] */
+export const ROOMS = [['hall', -64, -4, -13, 11, 8], ['green', 3, 68, 24, 49, 9.5], ['gym', 2, 73, 97, 126, 10.5], ['cafe', -57, -2, 27, 57, 7.5]];
+/** горки: [начало, конец, подъём]. Числа это метры трассы от старта */
+const smooth = (u) => u * u * (3 - 2 * u), HILLS = [], hill = (a, b, h) => HILLS.push([a, b, h]);
+/** ось трассы: точки через метр, касательные, высота */
 export const TRACK = (() => {
-  const n = CTRL.length, pts = [], S = 14;
-  for (let i = 0; i < n; i++) for (let k = 0; k < S; k++) {
-    const u = k / S, [a, b, c, d] = [-1, 0, 1, 2].map((q) => CTRL[(i + q + n) % n]);
-    pts.push([0, 1].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u * u * u)));
-  }
-  // через равные ~1 м, чтобы прогресс по кругу был честным
-  const even = []; let left = 0;
-  pts.forEach(([x, z], i) => { const [a, b] = pts[(i + 1) % pts.length], l = Math.hypot(a - x, b - z); let d = left; for (; d < l; d += 1) even.push([x + ((a - x) * d) / l, z + ((b - z) * d) / l]); left = d - l; });
-  const W = 6; pts.splice(0, pts.length, ...even); for (let t = 0; t < 2; t++) pts.splice(0, pts.length, ...pts.map((_, i) => { let x = 0, z = 0; for (let k = -W; k <= W; k++) { const p = pts[(i + k + pts.length) % pts.length]; x += p[0]; z += p[1]; } return [x / (2 * W + 1), z / (2 * W + 1)]; })); // скругление: самый крутой поворот около 8 м
-  return pts.map(([x, z], i) => { const [ax, az] = pts[(i + pts.length - 1) % pts.length], [bx, bz] = pts[(i + 1) % pts.length], l = Math.hypot(bx - ax, bz - az); return { x, z, tx: (bx - ax) / l, tz: (bz - az) / l }; });
+  const n = CTRL.length, pts = [], line = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.round(l * 4); for (let k = 0; k < m; k++) pts.push([a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m]); };
+  const cut = CTRL.map((p, i) => [CTRL[(i + n - 1) % n], CTRL[(i + 1) % n]].map((q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + ((q[0] - p[0]) / l) * ROUND, p[1] + ((q[1] - p[1]) / l) * ROUND]; }));
+  for (let i = 0; i < n; i++) { const [a, b] = cut[i], p = CTRL[i], cx = a[0] + b[0] - p[0], cz = a[1] + b[1] - p[1]; line(cut[(i + n - 1) % n][1], a); const t0 = Math.atan2(a[1] - cz, a[0] - cx), d = wrap(Math.atan2(b[1] - cz, b[0] - cx) - t0), m = 72; for (let k = 0; k < m; k++) pts.push([cx + Math.cos(t0 + (d * k) / m) * ROUND, cz + Math.sin(t0 + (d * k) / m) * ROUND]); }
+  const len = pts.reduce((s, q, i) => { const w = pts[(i + 1) % pts.length]; return s + Math.hypot(w[0] - q[0], w[1] - q[1]); }, 0), N = Math.round(len), step = len / N, even = []; let left = 0; // шаг ровно метр, чтобы прогресс по кругу был честным
+  pts.forEach(([x, z], i) => { const [a, b] = pts[(i + 1) % pts.length], l = Math.hypot(a - x, b - z); let d = left; for (; d < l - 1e-6 && even.length < N; d += step) even.push([x + ((a - x) * d) / l, z + ((b - z) * d) / l]); left = d - l; });
+  let s0 = 0, best = 1e9; even.forEach(([x, z], i) => { const e = Math.hypot(x + 40, z); if (e < best) { best = e; s0 = i; } }); const tr = even.map((_, i) => even[(i + s0) % even.length]); // старт в холле
+  const M = tr.length; return tr.map(([x, z], i) => { const [ax, az] = tr[(i + M - 1) % M], [bx, bz] = tr[(i + 1) % M], l = Math.hypot(bx - ax, bz - az); return { x, z, tx: (bx - ax) / l, tz: (bz - az) / l, y: 0 }; });
 })();
-const N = TRACK.length;
+const N = TRACK.length, near = (x, z) => TRACK.reduce((b, p, i) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; return d < b[1] ? [i, d] : b; }, [0, 1e9])[0];
+// рельеф: бугры в коридоре, подъём на второй этаж в оранжерее, трамплин в спортзале, горка в столовой, волны в длинном коридоре
+export const UP = near(50, 36), GYM = near(48, 112), CAFE = near(-29, 40), LONG = near(-82, 78);
+{ const k0 = near(8, 0); hill(k0, k0 + 9, 1); hill(k0 + 9, k0 + 18, -1); hill(k0 + 24, k0 + 32, 1.3); hill(k0 + 32, k0 + 40, -1.3);
+  hill(UP, UP + 20, 3.2); hill(GYM, GYM + 9, 1.5); hill(GYM + 9, GYM + 13, -4.7); hill(CAFE - 11, CAFE - 3, 1.4); hill(CAFE + 3, CAFE + 11, -1.4); for (let q = 0; q < 4; q++) { hill(LONG + q * 14, LONG + q * 14 + 6, 0.8); hill(LONG + q * 14 + 6, LONG + q * 14 + 12, -0.8); } }
+TRACK.forEach((p, i) => { p.y = HILLS.reduce((s, [a, b, h]) => s + h * smooth(clamp((i - a) / (b - a), 0, 1)), 0); });
+/** высота дороги под точкой рядом с метром k */
+export const high = (x, z, k = near(x, z)) => { const p = TRACK[(k + N) % N], u = (x - p.x) * p.tx + (z - p.z) * p.tz, q = TRACK[(k + (u < 0 ? -1 : 1) + N) % N]; return p.y + (q.y - p.y) * Math.min(1, Math.abs(u)); };
 export const edge = (i, s, off = HALF) => { const p = TRACK[(i + N) % N]; return [p.x + p.tz * s * off, p.z - p.tx * s * off]; };
 /** синие стрелки на дороге: проехал и получил ускорение. Место: метр трассы и сторона */
-export const PADS = [[62, 0.45], [152, -0.4], [262, 0.4], [312, -0.4], [405, 0.45], [470, -0.4]].map(([i, s]) => { const [x, z] = edge(i, s), t = TRACK[i]; return { x, z, i, ry: Math.atan2(t.tx, t.tz) }; });
+export const PADS = [[70, 0.42], [148, -0.4], [near(14, 60), 0.4], [GYM - 9, 0.02], [near(-14, 86), -0.4], [near(-44, 70), 0.42], [near(-82, 92), -0.4]].map(([i, s]) => { const [x, z] = edge(i, s), t = TRACK[i]; return { x, z, i, ry: Math.atan2(t.tx, t.tz) }; });
 /** кривизна: радиус поворота и сторона, куда он уходит */
 export const bend = (i) => { const a = TRACK[(i + N - 4) % N], b = TRACK[(i + 4) % N], d = wrap(Math.atan2(b.tx, b.tz) - Math.atan2(a.tx, a.tz)); return { r: 8 / Math.max(1e-3, Math.abs(d)), s: Math.sign(d) }; };
+/** комната, в которой лежит точка */
+export const inRoom = (x, z, m = 0) => ROOMS.find(([, a, b, c, d]) => x > a - m && x < b + m && z > c - m && z < d + m);
 const yawOf = (b) => { const q = b.rotation(); return 2 * Math.atan2(q.y, q.w); };
 export function spawnCar(ph, x, y, z, yaw) {
-  const b = ph.body(x, 0.42, z, { upright: true, lin: 0, ang: 0.5, ry: yaw, ccd: true });
+  const b = ph.body(x, y + 0.42, z, { upright: true, lin: 0, ang: 0.5, ry: yaw, ccd: true });
   ph.add(ph.R.ColliderDesc.roundCuboid(0.55, 0.22, 0.95, 0.14), 0, 0, 0, { body: b, layer: LAYER.player, f: 0, e: 0.35, mass: 150 });
   return { b, yaw, on: true, stun: 0, dash: 0, cd: 0, air: 0 };
 }
@@ -42,15 +55,19 @@ export function drive(ph, p, inp, dt) {
   p.b.setLinvel({ x: fx * f + fz * r, y: v.y, z: fz * f - fx * r }, true); p.on = true;
 }
 export default {
-  id: 'race', name: 'Гонки', rule: 'Проедь три круга раньше остальных.',
-  how: ['Синие стрелки на дороге разгоняют.', 'Нитро заряжается 5 секунд, береги его для прямых.', 'Когда первый финиширует, у остальных будет 45 секунд.'], act: 'Нитро', time: 240, raw: true, doze: 0, control: drive, spawn: spawnCar,
-  cam: { chase: true, pos: [0, 40, 24], look: [0, 0, 1], fov: 46 },
+  id: 'race', name: 'Гонки', rule: 'Гонка по школе. Проедь три круга раньше остальных.',
+  how: ['Синие стрелки на полу разгоняют. С трамплина в спортзале далеко летишь.', 'Нитро заряжается 5 секунд, береги его для прямых.', 'Когда первый финиширует, у остальных будет 45 секунд.'], act: 'Нитро', steer: 'газ, тормоз и руль', cool: 5, time: 260, raw: true, doze: 0, control: drive, spawn: spawnCar,
+  cam: { chase: true },
   arena(ph) {
-    ph.box(0, -0.5, 40, 200, 1, 150);
-    for (const s of [-1, 1]) for (let i = 0; i < N; i += 2) { const [ax, az] = edge(i, s, HALF + 0.45), [bx, bz] = edge(i + 2, s, HALF + 0.45), l = Math.hypot(bx - ax, bz - az); if (l > 0.05) ph.box((ax + bx) / 2, 0.6, (az + bz) / 2, 0.7, 1.6, l + 0.35, { ry: Math.atan2(bx - ax, bz - az), f: 0.1, e: 0.25 }); }
+    // пол: лента по дороге, одна сетка без внутренних швов
+    const v = new Float32Array(N * 6), q = new Uint32Array(N * 6); for (let i = 0; i < N; i++) { [-1, 1].forEach((s, k) => { const [x, z] = edge(i, s, HALF + 0.8); v.set([x, TRACK[i].y, z], i * 6 + k * 3); }); const a = i * 2, b = ((i + 1) % N) * 2; q.set([a, b, a + 1, a + 1, b, b + 1], i * 6); }
+    ph.add(ph.R.ColliderDesc.trimesh(v, q, ph.R.TriMeshFlags.FIX_INTERNAL_EDGES), 0, 0, 0, { f: 0 }); ph.box(0, -3, 56, 220, 1, 200);
+    for (const s of [-1, 1]) for (let i = 0; i < N; i += 2) { const [ax, az] = edge(i, s, HALF + 0.45), [bx, bz] = edge(i + 2, s, HALF + 0.45), l = Math.hypot(bx - ax, bz - az); if (l > 0.05) { const o = { ry: Math.atan2(bx - ax, bz - az), f: 0.1, e: 0.25 }, x = (ax + bx) / 2, z = (az + bz) / 2, y = TRACK[i].y; if (inRoom(x, z)) { ph.box(x, y + 0.5, z, 0.7, 1.2, l + 0.35, o); ph.box(x, y + 5, z, 0.7, 10, l + 0.35, { ...o, layer: LAYER.air }); } else ph.box(x, y + TALL / 2, z, 0.7, TALL + 1, l + 0.35, o); } }
+    for (let i = 0; i < N; i += 4) { const p = TRACK[i], r = inRoom(p.x, p.z); if (!r) ph.box(p.x, p.y + TALL + 0.5, p.z, HALF * 2 + 1.6, 1, 5, { ry: Math.atan2(p.tx, p.tz) }); }
+    for (const [, x0, x1, z0, z1, h] of ROOMS) { const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; ph.box(cx, h + 0.5, cz, w, 1, d); }
   },
   start(g) {
-    g.ps.forEach((p, i) => { const k = N - 3 - (i >> 1) * 3, [x, z] = edge(k, i % 2 ? 0.45 : -0.45), t = TRACK[k]; g.put(p, x, 0, z, Math.atan2(t.tx, t.tz)); p.k = k; p.lap = 0; p.ai.off = (g.rnd() - 0.5) * 1.1; p.ai.sk = 0.84 + g.rnd() * 0.14; });
+    g.ps.forEach((p, i) => { const k = N - 3 - (i >> 1) * 3, [x, z] = edge(k, i % 2 ? 0.45 : -0.45), t = TRACK[k]; g.put(p, x, t.y, z, Math.atan2(t.tx, t.tz)); p.k = k; p.lap = 0; p.ai.off = (g.rnd() - 0.5) * 1.1; p.ai.sk = 0.84 + g.rnd() * 0.14; });
   },
   tick(g, dt) {
     const at = (p) => p.lap * N + p.k, best = Math.max(...g.live.filter((p) => !p.pl.bot).map(at), -1e9);
@@ -62,6 +79,7 @@ export default {
       for (let q = -5; q <= 7; q++) { const i = (p.k + q + N) % N, e = (TRACK[i].x - t.x) ** 2 + (TRACK[i].z - t.z) ** 2; if (e < d) { d = e; b = i; } }
       if (p.k > N * 0.85 && b < N * 0.15) { p.lap++; if (p.lap > LAPS && !p.done) { p.done = g.t; g.st.end ??= g.t + 45; g.ev('lap', { id: p.id, fin: 1 }); } else if (p.lap > 1) g.ev('lap', { id: p.id, n: p.lap }); }
       else if (p.k < N * 0.15 && b > N * 0.85) p.lap--;
+      if (t.y < TRACK[b].y - 1.5) { const q = TRACK[b]; p.b.setTranslation({ x: q.x, y: q.y + 0.6, z: q.z }, true); p.b.setLinvel({ x: 0, y: 0, z: 0 }, true); } // провалился: обратно на дорогу
       p.k = b; p.score = clamp(p.lap, 1, LAPS);
     }
     const run = g.live.filter((p) => !p.done), man = run.some((p) => !p.pl.bot);

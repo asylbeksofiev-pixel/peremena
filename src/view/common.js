@@ -28,7 +28,7 @@ export const boardTex = (mode, n) => canvasTex(384, 480, (g, W, H) => {
   const a = g.createLinearGradient(0, 0, W, H); a.addColorStop(0, '#20382f'); a.addColorStop(1, '#182b25'); g.fillStyle = a; g.fillRect(0, 0, W, H); const r = rng(n * 31 + 4); // разводы от тряпки
   for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(210,225,215,${0.015 + r() * 0.035})`; g.lineWidth = 20 + r() * 50; g.beginPath(); g.moveTo(r() * W, r() * H); g.quadraticCurveTo(r() * W, r() * H, r() * W, r() * H); g.stroke(); }
   g.save(); g.translate(52, 40); g.scale(1.4, 1.4); ICONS[mode.id](chalk(g, '#f3f1e7', 6, n + 3)); g.restore();
-  g.fillStyle = '#ffe08a'; g.textAlign = 'center'; let s = 62; do { g.font = `700 ${s}px "Shantell Sans"`; s -= 2; } while (g.measureText(mode.name).width > W - 36 && s > 20); g.fillText(mode.name, W / 2, 410); chalk(g, '#f3f1e7', 4, n).crumbs(W, H);
+  g.fillStyle = '#ffe08a'; g.textAlign = 'center'; let s = 62; do { g.font = `700 ${s}px "Fira Sans Extra Condensed"`; s -= 2; } while (g.measureText(mode.name).width > W - 36 && s > 20); g.fillText(mode.name, W / 2, 410); chalk(g, '#f3f1e7', 4, n).crumbs(W, H);
 });
 /** раскладная доска */
 export function easel(parent, x, z, ry, tex) {

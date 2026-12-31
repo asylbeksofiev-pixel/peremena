@@ -1,10 +1,10 @@
 // Игрок: связь с комнатой (своей или чужой), плавность чужих движений, предсказание своих.
 import R from '../vendor/rapier.js';
 import { GuestNet, HostNet, newCode } from './net.js';
-import { BODY, DT, LAYER, Phys, WALK, clamp, dash, lerp, spawnBody, walk, wrap } from './sim/phys.js';
+import { BODY, DT, LAYER, Phys, WALK, clamp, dash, lerp, slide, spawnBody, walk, wrap } from './sim/phys.js';
 import { Room, VERSION } from './sim/room.js';
 import { cleanLook } from './sim/look.js';
-import { byId } from './modes/index.js';
+import { GAMES, byId } from './modes/index.js';
 import { read } from './input.js';
 export { R };
 
@@ -97,7 +97,7 @@ export class Session {
 
   // ---------- местный мир: обломки у всех, предсказание у гостя
   freeWorld() { this.w?.free(); this.w = null; this.pred = []; this.gh = new Map(); }
-  world() { this.freeWorld(); this.w = new Phys(R); this.w.boards = 10; this.mode.arena(this.w, !!this.phase?.podium); this.cuts = new Set(); this.pred = []; this.gh = new Map(); this.acc = 0; this.syncParts(); return this.w; }
+  world() { this.freeWorld(); this.w = new Phys(R); this.w.boards = GAMES.length; this.mode.arena(this.w, !!this.phase?.podium); this.cuts = new Set(); this.pred = []; this.gh = new Map(); this.acc = 0; this.syncParts(); return this.w; }
   syncParts() { if (this.mode.parts) for (const i of this.mode.parts(this.g)) if (!this.cuts.has(i)) { this.cuts.add(i); this.w.cut(i); } }
   /** тела игроков для столкновений с обломками и друг с другом */
   ghosts(list) {
@@ -110,7 +110,7 @@ export class Session {
     const a = m.map.get(p.id); if (!a) { this.unpredict(p); return; } const h = p.hist.find((q) => q[0] === a[9]); p.hist = p.hist.filter((q) => q[0] > a[9]); if (!h) return;
     const ex = a[1] - h[1], ey = a[2] - h[2], ez = a[3] - h[3], e = Math.hypot(ex, ey, ez), vx = a[5] - h[4], vy = a[6] - h[5], vz = a[7] - h[6], ve = Math.hypot(vx, vz); if (e < 0.02 && ve < 0.6) return;
     const t = p.b.translation(), v = p.b.linvel(), kv = ve > 2.2 ? 1 : 0.15; p.b.setTranslation({ x: t.x + ex, y: Math.abs(ey) > 0.3 ? t.y + ey : t.y, z: t.z + ez }, true); p.b.setLinvel({ x: v.x + vx * kv, y: Math.abs(vy) > 3 ? v.y + vy : v.y, z: v.z + vz * kv }, true);
-    if (this.mode.raw) { const dy = wrap(a[4] - h[7]); if (Math.abs(dy) > 0.01) { const y = p.yaw + dy * 0.5; p.b.setRotation({ x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }, true); for (const q of p.hist) q[7] += dy * 0.5; } } if (a[8] & 2) p.stun = Math.max(p.stun, 0.1); if (Math.abs((a[10] ?? 0) - p.cd) > 0.4) p.cd = a[10];
+    if (this.mode.raw) { const dy = wrap(a[4] - h[7]); if (Math.abs(dy) > 0.01) { const y = p.yaw + dy * 0.5; p.b.setRotation({ x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }, true); for (const q of p.hist) q[7] += dy * 0.5; } } if (a[8] & 2) p.stun = Math.max(p.stun, 0.1); if (a[8] & 32) p.down = Math.max(p.down ?? 0, 0.1); else if (p.down < 0.2) p.down = 0; if (Math.abs((a[10] ?? 0) - p.cd) > 0.4) p.cd = a[10];
     for (const q of p.hist) { q[1] += ex; q[3] += ez; if (Math.abs(ey) > 0.3) q[2] += ey; q[4] += vx * kv; q[6] += vz * kv; if (Math.abs(vy) > 3) q[5] += vy; }
     if (e < 3) { p.ox -= ex; p.oz -= ez; if (Math.abs(ey) > 0.3) p.oy -= ey; } else p.ox = p.oy = p.oz = 0;
   }
@@ -120,12 +120,12 @@ export class Session {
     if (this.host) { const n = performance.now(), e = (n - (this.at ?? n)) / 1000; this.at = n; dt = e > 0.1 ? DT : e; }
     this.acc = Math.min(0.12, (this.acc ?? 0) + dt); const can = this.predictable(), run = ['play', 'hub', 'final'].includes(this.phase?.phase);
     while (this.acc >= DT && !this.dead) {
-      this.acc -= DT; this.seq++; const inp = []; for (const slot of [0, 1]) if (this.joined.has(slot)) { const r = read(slot), d = this.mode.raw ? r : turn(r); inp.push([slot, this.seq, +d.x.toFixed(3), +d.z.toFixed(3), r.n]); }
-      if (inp.length) { const key = JSON.stringify(inp.map((a) => [a[0], a[2], a[3], a[4]])), gap = this.net?.mode === 'relay' ? 5 : 2, ch = key !== this.sentKey; this.sendT++; if (this.host) this.room.handle('host', { t: 'in', a: inp }); else if ((this.sendT >= gap && (ch || this.sendT >= 9)) || (ch && inp.some((a) => a[4] !== this.sent[a[0]]))) { this.sendT = 0; this.sentKey = key; for (const a of inp) this.sent[a[0]] = a[4]; this.net.fast({ t: 'in', a: inp }); } }
+      this.acc -= DT; this.seq++; const inp = []; for (const slot of [0, 1]) if (this.joined.has(slot)) { const r = read(slot), d = this.mode.raw ? r : turn(r, slot); inp.push([slot, this.seq, +d.x.toFixed(3), +d.z.toFixed(3), r.n, r.h, r.k, r.s]); }
+      if (inp.length) { const key = JSON.stringify(inp.map((a) => [a[0], ...a.slice(2)])), hits = (a) => a.slice(4).join(), gap = this.net?.mode === 'relay' ? 5 : 2, ch = key !== this.sentKey; this.sendT++; if (this.host) this.room.handle('host', { t: 'in', a: inp }); else if ((this.sendT >= gap && (ch || this.sendT >= 9)) || (ch && inp.some((a) => hits(a) !== this.sent[a[0]]))) { this.sendT = 0; this.sentKey = key; for (const a of inp) this.sent[a[0]] = hits(a); this.net.fast({ t: 'in', a: inp }); } }
       if (can) for (const a of inp) {
         const me = this.mine(a[0]); let p = this.pred.find((q) => q.id === me?.id); if (!me) continue;
-        if (!p) { const s = this.snaps[this.snaps.length - 1]?.map.get(me.id); if (!s) continue; p = { ...(this.mode.spawn ?? spawnBody)(this.w, s[1], 0, s[3], s[4]), id: me.id, hist: [], ox: 0, oy: 0, oz: 0, n: a[4] }; p.b.setTranslation({ x: s[1], y: s[2], z: s[3] }, true); this.pred.push(p); }
-        const press = a[4] > p.n; p.n = a[4]; const fin = this.g.lp?.[this.phase.ids?.indexOf(me.id)]?.[2]; /* доехал: хозяин руль уже не слушает, и мы не слушаем */ const inpt = run && !fin ? { x: a[2], z: a[3], press } : { x: 0, z: 0, press: false }; if (this.mode.dp) dash(p, inpt, this.mode.dp); if (this.mode.control) this.mode.control(this.w, p, inpt, DT); else walk(this.w, p, inpt, DT, run ? this.mode.walk ?? WALK : { ...WALK, jump: 0 });
+        if (!p) { const s = this.snaps[this.snaps.length - 1]?.map.get(me.id); if (!s) continue; p = { ...(this.mode.spawn ?? spawnBody)(this.w, s[1], 0, s[3], s[4]), id: me.id, hist: [], ox: 0, oy: 0, oz: 0, n: a[4], k: a[6], sl: a[7] }; p.b.setTranslation({ x: s[1], y: s[2], z: s[3] }, true); this.pred.push(p); }
+        const press = a[4] > p.n, act = a[6] > p.k, slide = a[7] > p.sl; p.n = a[4]; p.k = a[6]; p.sl = a[7]; const fin = this.g.lp?.[this.phase.ids?.indexOf(me.id)]?.[2]; /* доехал: хозяин руль уже не слушает, и мы не слушаем */ const inpt = run && !fin ? { x: a[2], z: a[3], press, hold: !!a[5], act, slide } : { x: 0, z: 0, idle: true }; if (this.mode.dp) dash(p, inpt, this.mode.dp); if (this.mode.sl) slide(p, inpt, this.mode.sl); if (this.mode.control) this.mode.control(this.w, p, inpt, DT); else walk(this.w, p, inpt, DT, run ? this.mode.walk ?? WALK : { ...WALK, jump: 0 });
       }
       this.room?.tick(); this.w?.step(); if (can) for (const p of this.pred) { const t = p.b.translation(), v = p.b.linvel(); p.hist.push([this.seq, t.x, t.y, t.z, v.x, v.y, v.z, p.yaw]); if (p.hist.length > 150) p.hist.shift(); }
     }
@@ -133,5 +133,5 @@ export class Session {
     for (const p of this.pred ?? []) { const k = Math.exp(-dt * 11); p.ox *= k; p.oy *= k; p.oz *= k; }
   }
   /** своё положение: предсказанное, если есть */
-  own(id, s) { const p = this.pred?.find((q) => q.id === id); if (!p) return s; const t = p.b.translation(), v = p.b.linvel(), e = this.acc; return { x: t.x + p.ox + v.x * e, y: t.y + p.oy + (p.on ? 0 : v.y * e), z: t.z + p.oz + v.z * e, vx: v.x, vy: v.y, vz: v.z, yaw: p.yaw, f: (p.on ? 1 : 0) | (p.stun > 0 ? 2 : 0) | (p.dash > 0 ? 4 : 0) | ((s?.f ?? 0) & 24), cd: p.cd }; }
+  own(id, s) { const p = this.pred?.find((q) => q.id === id); if (!p) return s; const t = p.b.translation(), v = p.b.linvel(), e = this.acc; return { x: t.x + p.ox + v.x * e, y: t.y + p.oy + (p.on ? 0 : v.y * e), z: t.z + p.oz + v.z * e, vx: v.x, vy: v.y, vz: v.z, yaw: p.yaw, f: (p.on ? 1 : 0) | (p.stun > 0 ? 2 : 0) | (p.dash > 0 ? 4 : 0) | ((s?.f ?? 0) & 120), cd: p.cd }; }
 }

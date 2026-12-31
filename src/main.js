@@ -6,13 +6,13 @@ import { Portraits, stage } from './view/stage.js';
 import { FILES, VIEWS } from './view/index.js';
 import { R, Session } from './client.js';
 import { BOTS } from './sim/look.js';
-import { clamp, lerp, wrap } from './sim/phys.js';
-import { bindView, input, look, pressed, touch } from './input.js';
+import { SEEN, clamp, lerp, wrap } from './sim/phys.js';
+import { bindView, input, look, pressed } from './input.js';
 import { engine as motor, play, tempo, wake } from './sfx.js';
 import * as ui from './ui.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#c'), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-let eng, S = null, demo = null, room = null, pick = null, port, camMode = 0;
+let eng, S = null, demo = null, room = null, pick = null, port;
 const cam = { pos: V(0, 9, 26), look: V(0, 2, 0), fov: 45, intro: 0 };
 
 // ---------- сцена режима
@@ -20,8 +20,8 @@ class View {
   constructor(s) {
     this.s = s; const m = (this.mode = s.mode), W = VIEWS[m.id], scene = (this.scene = new THREE.Scene()), ph = s.world(); this.actors = new Map(); this.dolls = [];
     eng.mood(scene, W.mood); this.look = { exp: eng.exp, vig: eng.vig, tint: eng.tint, span: eng.span, at: eng.shadowAt }; this.fx = new Fx(scene, ph, eng);
-    this.ctx = { big: ui.big, motor, lookYaw: () => (performance.now() - look.moved < 1500 ? look.yaw : (look.yaw *= 0.9)), scene, eng, fx: this.fx, ph, s, mode: m, seed: s.phase.seed, objs: s.objs, podium: s.phase.podium, play, cam, actors: this.actors, info: (id) => s.players.get(id), color: (id) => COLORS[s.players.get(id)?.c ?? 0], colors: COLORS, idx: (id) => s.phase.ids.indexOf(id), mine: (id) => s.players.get(id)?.conn === s.me };
-    this.fog = [scene.fog.near, scene.fog.far]; this.v = W.build(this.ctx); for (const p of s.players.values()) this.actor(p); cam.intro = s.phase.phase === 'intro' ? 1 : 0; cam.snap = true; tempo(m.id === 'hub' ? 92 : 122);
+    this.ctx = { big: ui.big, motor, back: (yaw, pitch, want, dt, i = 0) => back(ph, eyes[i], { yaw: yaw + Math.PI + (performance.now() - look[i].moved < 1500 ? look[i].yaw : (look[i].yaw *= 0.9)), pitch }, want, dt, cam.snap || eyes[i].fresh), at: B, scene, eng, fx: this.fx, ph, s, mode: m, seed: s.phase.seed, objs: s.objs, podium: s.phase.podium, play, cam, actors: this.actors, info: (id) => s.players.get(id), color: (id) => COLORS[s.players.get(id)?.c ?? 0], colors: COLORS, idx: (id) => s.phase.ids.indexOf(id), mine: (id) => s.players.get(id)?.conn === s.me };
+    this.fog = [scene.fog.near, scene.fog.far]; this.v = W.build(this.ctx); for (const p of s.players.values()) this.actor(p); cam.intro = s.phase.phase === 'intro' ? 1 : 0; cam.snap = true; for (const e of eyes) e.fresh = true; tempo(m.id === 'hub' ? 92 : 122);
   }
   actor(p) {
     let a = this.actors.get(p.id); if (a) return a; a = this.v.actor?.(p, COLORS[p.c]) ?? new Avatar(this.v.look?.(p) ?? p.look, p.c); this.actors.set(p.id, a); this.scene.add(a.root);
@@ -32,9 +32,10 @@ class View {
     const s = this.s, list = [], me = []; s.objects();
     for (const p of s.players.values()) {
       const st0 = s.sample(p.id), mine = p.conn === s.me, st = mine ? s.own(p.id, st0) : st0, a = st || this.actors.has(p.id) ? this.actor(p) : null; if (!a) continue;
-      if (!st) { if (!a.doll) a.root.visible = false; else a.update(dt); continue; } if (a.doll) continue; a.root.visible = true; a.update(dt, st, this.v.floor?.(st) ?? 0); if (a.label) { const d = Math.hypot(st.x - cam.pos.x, st.y - cam.pos.y, st.z - cam.pos.z); a.label.visible = !(mine && (cam.near || (this.mode.cam.chase && me.length < 2))) && d > 3.2; const k = clamp(d / 12, 0.42, 1.3); a.label.scale.set(2.1 * k, 0.46 * k, 1); } if (!this.mode.flat) list.push([p.id, st, mine]); a.st = st; if (mine) me.push([p, st, a]);
+      if (!st) { if (!a.doll) a.root.visible = false; else a.update(dt); continue; } if (a.doll) continue; a.root.visible = true; a.update(dt, st, this.v.floor?.(st) ?? 0); if (a.label) { const d = Math.hypot(st.x - cam.pos.x, st.y - cam.pos.y, st.z - cam.pos.z); a.label.visible = !(mine && !this.mode.flat && !this.mode.cam.side) && d > 3.2; const k = clamp(d / 12, 0.42, 1.3); a.label.scale.set(2.1 * k, 0.46 * k, 1); } if (!this.mode.flat) list.push([p.id, st, mine]);
+      if (mine) { const L = look[p.slot], e = eyes[p.slot]; if (behind(this)) { if (!a.st || Math.hypot(a.st.x - st.x, a.st.z - st.z) > 4) { L.yaw = st.yaw + Math.PI; L.pitch = 0.34; e.fresh = true; } /* начало раунда: камера за спиной */ if (e.d < 1.15) a.root.visible = false; /* камера вплотную: не показываем затылок изнутри */ } me.push([p, st, a]); } a.st = st;
     }
-    s.ghosts(list); this.me = me; s.syncParts(); this.v.update(dt, this); this.v.late?.(); this.fx.update(dt);
+    s.ghosts(list); this.me = me.sort((a, b) => a[0].slot - b[0].slot); s.syncParts(); this.v.update(dt, this); this.v.late?.(); this.fx.update(dt);
   }
   ev(m) {
     const a = this.actors.get(m.id);
@@ -58,37 +59,55 @@ function show(s) { const old = view; view = null; old?.dispose(); if (s?.phase) 
 function make() { due = 0; view = new View(S); heat(view.scene); }
 
 // ---------- камера
-const A = V(), B = V(), ray = { d: 0 };
-/** камера за спиной: только она поворачивает и вид, и направление ходьбы, поэтому они не могут разойтись */
-const behind = (v) => v.s.kind !== 'demo' && !v.s.phase.podium && (v.mode.cam.follow || (camMode === 1 && !v.mode.cam.side && !v.mode.cam.chase && !v.mode.flat));
+const A = V(), B = V(), DIR = V(), eyes = [0, 1].map(() => ({ d: 5.6, up: 0, pos: V(), look: V(), fresh: true })), SHORT = 3;
+/** пешком камера за спиной: только она поворачивает и вид, и направление ходьбы, поэтому они не могут разойтись */
+const behind = (v) => v.s.kind !== 'demo' && !v.s.phase.podium && !v.mode.flat && !v.mode.cam.chase && !v.mode.cam.side;
+/** сколько места от точки from по направлению dir: шар размером с камеру упирается в стены и потолок */
+let probe; const room4 = (ph, from, dir, want) => { probe ??= new R.Ball(0.24); const h = ph.w.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, dir, probe, 0, want, true, undefined, SEEN); return h ? h.time_of_impact : want; };
+/** ставит камеру A за спину точки B. Сзади тесно: поднимает её над головой, а не вжимает в стену */
+function back(ph, e, dir0, want, dt, snap) {
+  const at = (up) => { const p = Math.min(1.42, dir0.pitch + up); return DIR.set(Math.sin(dir0.yaw) * Math.cos(p), Math.sin(p), Math.cos(dir0.yaw) * Math.cos(p)); };
+  let up = 0, best = room4(ph, B, at(0), want); for (let u = 0.25; best < SHORT && u <= 1.3; u += 0.25) { const d = room4(ph, B, at(u), want); if (d > best + 0.15) { best = d; up = u; } }
+  e.up = snap ? up : e.up + (up - e.up) * (1 - Math.exp(-dt * (up > e.up ? 11 : 3))); const d = room4(ph, B, at(e.up), want); e.d = snap || d < e.d ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * 5)); return A.copy(DIR).multiplyScalar(e.d).add(B);
+}
+/** чей взгляд: свой у каждого из двоих, наблюдатель смотрит первым */
+const eye = (f) => (f[3] ? 0 : f[0].slot);
+/** камера одного игрока; возвращает угол обзора */
+function follow(v, f, asp, dt) {
+  const st = f[1], i = eye(f), L = look[i], e = eyes[i], c = v.mode.cam, now = performance.now(), sp = Math.hypot(st.vx, st.vz);
+  if (!input.two) { if (pressed('KeyQ')) L.yaw += dt * 2.4; if (pressed('KeyE')) L.yaw -= dt * 2.4; }
+  if (f[3] || ((input.auto || input.two) && sp > 2 && now - L.moved > 1400)) { const d = wrap(st.yaw + Math.PI - L.yaw); if (f[3] || Math.abs(d) < 2.4) L.yaw += d * Math.min(1, dt * (f[3] ? 1.6 : 0.95)); } // телефон, экран пополам и наблюдатель: камера сама встаёт за спину
+  B.set(st.x, st.y + 0.75, st.z); back(v.ctx.ph, e, L, (c.dist ?? 5.6) * (asp < 1 ? 1.25 : 1), dt, cam.snap || e.fresh); const k = Math.min(1, e.d / 4); B.x -= Math.sin(L.yaw) * 0.9 * k; B.z -= Math.cos(L.yaw) * 0.9 * k; B.y += 0.3 * k; return asp < 1 ? 66 : 56;
+}
+/** кого показываем: своих; если свои выбыли, полторы секунды место, где это случилось, потом живого игрока */
+function whom(v, me) {
+  if (me.length || v.s.kind === 'demo') { v.last = me[0]; v.lost = 0; return me; } const now = performance.now(); v.lost ||= now;
+  if (v.last && now - v.lost < 1500) return [[v.last[0], { ...v.last[1], vx: 0, vy: 0, vz: 0 }, v.last[2]]];
+  let p = v.s.players.get(v.watch), a = v.actors.get(v.watch); if (!p || !a?.st || !v.s.sample(v.watch)) { p = null; for (const q of v.s.players.values()) if (v.s.sample(q.id)) { p = q; break; } v.watch = p?.id; eyes[0].fresh = true; cam.mix = 0.6; a = p && v.actors.get(p.id); if (p) look[0].yaw = (a?.st?.yaw ?? 0) + Math.PI; }
+  return p && a?.st ? [[p, a.st, a, true]] : [];
+}
 function camera(dt) {
-  const v = view, m = v.mode, c = m.cam, me = v.me ?? [], asp = eng.cam.aspect, focus = me.filter(([, st]) => st), follow = behind(v) || c.follow; let fov = c.fov ?? 45, hard = false; cam.near = false;
-  const rate = cam.snap ? 1 : 1 - Math.exp(-dt * 7), two = !!c.chase && focus.length === 2; eng.split(two); document.body.classList.toggle('split', two);
-  if (two) { // гонки вдвоём за одним ноутбуком: у каждого своя половина экрана
-    focus.forEach((f, i) => { const q = eng.pair[i], s = (q.userData.s ??= { pos: V(), look: V(), fresh: true }), k = s.fresh || cam.snap ? 1 : Math.min(1, rate * 1.6); fov = v.v.camera(A, B, [f], dt, asp / 2, i); s.pos.lerp(A, k); s.look.lerp(B, s.fresh ? 1 : Math.min(1, rate * 2.2)); s.fresh = false; q.userData.at = B.clone(); q.position.copy(s.pos); q.up.set(0, 1, 0); q.lookAt(s.look); q.fov += (fov - q.fov) * rate; q.updateProjectionMatrix(); });
+  const v = view, m = v.mode, c = m.cam, podium = v.s.phase.podium, walkCam = behind(v), focus = c.side || m.flat ? v.me ?? [] : whom(v, v.me ?? []), asp = eng.cam.aspect, two = focus.length === 2 && !m.flat && !c.side && !podium; let fov = c.fov ?? 45, hard = false;
+  const rate = cam.snap ? 1 : 1 - Math.exp(-dt * 7); eng.split(two); document.body.classList.toggle('split', two);
+  if (two) { // двое за одним ноутбуком: у каждого своя половина экрана
+    focus.forEach((f, i) => { const q = eng.pair[i], s = eyes[eye(f)], k = walkCam || s.fresh || cam.snap ? 1 : Math.min(1, rate * 1.6); fov = v.v.camera ? v.v.camera(A, B, [f], dt, asp / 2, eye(f)) : follow(v, f, asp / 2, dt); s.pos.lerp(A, k); s.look.lerp(B, walkCam || s.fresh ? 1 : Math.min(1, rate * 2.2)); s.fresh = false; q.userData.at = B.clone(); q.position.copy(s.pos); q.up.set(0, 1, 0); q.lookAt(s.look); q.fov += (fov - q.fov) * rate; q.updateProjectionMatrix(); });
     cam.pos.copy(eng.pair[0].position); cam.intro = 0; cam.snap = false; return;
   }
-  if (v.s.kind === 'demo') { const t = eng.t * 0.05; A.set(Math.sin(t) * 15 + 4, 4.6 + Math.sin(t * 1.7) * 1.2, 15 + Math.cos(t * 1.3) * 3); B.set(Math.sin(t) * 3 - 4, 3.6, -14); fov = 44; }
-  else if (v.v.camera) fov = v.v.camera(A, B, focus, dt, asp) ?? fov;
-  else if (follow && v.s.phase.podium) { const tall = asp < 1; /* на вертикальном экране шире угол, а не дальше камера: сзади деревья */ A.set(Math.sin(eng.t * 0.25) * (tall ? 1.5 : 3), 3.4, tall ? 1 + 6 / asp : 11.5 * Math.max(1, 1.3 / asp)); B.set(0, 2.1, 1); fov = tall ? 62 : 42; }
-  else if (follow && focus.length) {
-    const n = focus.length, st = { x: 0, y: 0, z: 0 }; let sp = 0, yaw = 0; for (const [, q] of focus) { st.x += q.x / n; st.y += q.y / n; st.z += q.z / n; sp = Math.max(sp, Math.hypot(q.vx, q.vz)); yaw = q.yaw; } const far = n > 1 ? Math.hypot(focus[0][1].x - focus[1][1].x, focus[0][1].z - focus[1][1].z) : 0;
-    if (pressed('KeyQ')) look.yaw += dt * 2.4; if (pressed('KeyE')) look.yaw -= dt * 2.4;
-    if (input.auto && n === 1 && sp > 2 && performance.now() - look.moved > 1400) { const d = wrap(yaw + Math.PI - look.yaw); if (Math.abs(d) < 2.4) look.yaw += d * Math.min(1, dt * 0.85); }
-    const dist = (asp < 1 ? 7.6 : 6.1) + far * 0.8, cp = Math.cos(look.pitch), sy = Math.sin(look.yaw), cy = Math.cos(look.yaw); B.set(st.x, st.y + 0.75, st.z); A.set(sy * cp, Math.sin(look.pitch), cy * cp); const hit = v.ctx.ph.w.castRay(new R.Ray(B, A), dist + 0.3, true, undefined, ((0xffff << 16) | 1) >>> 0); ray.d = lerp(ray.d || dist, hit ? Math.max(1.4, hit.timeOfImpact - 0.3) : dist, hit ? 1 : 0.08); A.multiplyScalar(ray.d).add(B); B.x -= sy * 0.8; B.z -= cy * 0.8; B.y += 0.25; cam.near = ray.d < 8; hard = true;
-    fov = 52;
-  } else {
-    const L = c.look ?? [0, 0, 0], P = camMode === 2 && !c.side ? [L[0], Math.hypot(...c.pos) * 1.02, L[2] + 0.6] : c.pos ?? [0, 14, 14], fit = Math.max(1, (c.asp ?? 1.62) / asp) ** 0.92, k = Math.min(fit, 1.5), near = 1 - k / fit; A.set(...P).sub(B.set(...L)).multiplyScalar(k).add(B); v.scene.fog.near = v.fog[0] * k; v.scene.fog.far = v.fog[1] * k;
+  if (v.s.kind === 'demo') fov = v.v.demo(A, B, eng.t);
+  else if (v.v.camera) fov = v.v.camera(A, B, focus, dt, asp, focus[0] ? eye(focus[0]) : 0) ?? fov;
+  else if (podium) fov = v.v.stand(A, B, eng.t, asp);
+  else if (walkCam && focus.length) { fov = follow(v, focus[0], asp, dt); eyes[eye(focus[0])].fresh = false; hard = true; }
+  else {
+    const fit = Math.max(1, (c.asp ?? 1.62) / asp) ** 0.92, k = Math.min(fit, 1.5), near = 1 - k / fit; A.set(...(c.pos ?? [0, 14, 14])).sub(B.set(...(c.look ?? [0, 0, 0]))).multiplyScalar(k).add(B); v.scene.fog.near = v.fog[0] * k; v.scene.fog.far = v.fog[1] * k;
     if (focus[0]) { const { x, z } = focus[0][1]; A.x += x * (0.1 + near * 0.95); B.x += x * (0.07 + near * 0.95); A.z += z * near * 0.5; B.z += z * near * 0.5; } // на узком экране арена не влезает целиком, камера едет за игроком
   }
-  // облёт арены перед стартом
-  const top = camMode === 2 && !follow && !c.side && !v.v.camera; if (top || v.s.phase.phase === 'play') cam.intro = 0; // игра уже идёт: облёт не должен путать стороны
-  if (cam.intro > 0) { cam.intro = Math.max(0, cam.intro - dt / 2.8); const k = cam.intro ** 2 * (3 - 2 * cam.intro); if (!follow || m.cam.chase) { const r = A.distanceTo(B), sw = VIEWS[m.id].mood.sky === false ? 0.4 : 1.5; /* в комнате камера не должна зайти за стену */ cam.pos.set(B.x + Math.sin(k * sw) * r * (1 - k * 0.25), A.y * (1 - k * 0.55) + 1.2 * k, B.z + (A.z - B.z) * (1 - k * 0.35)); cam.look.copy(B); cam.fov = fov; } else { cam.pos.lerp(A, rate); cam.look.lerp(B, rate); cam.fov = fov; } }
+  if (v.s.phase.phase === 'play') cam.intro = 0; // игра уже идёт: облёт не должен путать стороны
+  if (cam.intro > 0 && !hard) { cam.intro = Math.max(0, cam.intro - dt / 2.8); const k = cam.intro ** 2 * (3 - 2 * cam.intro), r = A.distanceTo(B); cam.pos.set(B.x + Math.sin(k * 1.2) * r * (1 - k * 0.25), A.y * (1 - k * 0.55) + 1.2 * k, B.z + (A.z - B.z) * (1 - k * 0.35)); cam.look.copy(B); cam.fov = fov; }
   else if (hard && (cam.mix = Math.max(0, (cam.mix ?? 0) - dt)) === 0) { cam.pos.copy(A); cam.look.copy(B); cam.fov += (fov - cam.fov) * rate; } // вид поворачивается сразу за мышью, без догоняния
-  else { cam.pos.lerp(A, follow || m.cam.chase || c.side ? Math.min(1, rate * 1.6) : rate); cam.look.lerp(B, follow || m.cam.chase || c.side ? Math.min(1, rate * 2.2) : rate); cam.fov += (fov - cam.fov) * rate; }
-  if (!hard) cam.mix = 0.45; cam.snap = false; const q = eng.cam; q.position.copy(cam.pos); q.up.set(0, top ? 0 : 1, top ? -1 : 0); /* строго сверху «верх экрана» задаём сами, иначе вид проворачивается от малейшего сдвига */ q.lookAt(cam.look); if (Math.abs(q.fov - cam.fov) > 0.02) { q.fov = cam.fov; q.updateProjectionMatrix(); }
+  else { const q = hard || c.chase || c.side; cam.pos.lerp(A, q ? Math.min(1, rate * 1.6) : rate); cam.look.lerp(B, q ? Math.min(1, rate * 2.2) : rate); cam.fov += (fov - cam.fov) * rate; }
+  if (!hard) cam.mix = 0.45; cam.snap = false; const q = eng.cam; q.position.copy(cam.pos); q.up.set(0, 1, 0); q.lookAt(cam.look); if (Math.abs(q.fov - cam.fov) > 0.02) { q.fov = cam.fov; q.updateProjectionMatrix(); }
 }
-const turn = (r) => { const y = view && behind(view) ? look.yaw : 0, s = Math.sin(y), k = Math.cos(y); return { x: r.x * k + r.z * s, z: -r.x * s + r.z * k }; };
+const turn = (r, slot) => { const y = view && behind(view) ? look[slot].yaw : 0, s = Math.sin(y), k = Math.cos(y); return { ...r, x: r.x * k + r.z * s, z: -r.x * s + r.z * k }; };
 
 // ---------- связь с комнатой
 const handlers = () => ({
@@ -101,7 +120,6 @@ export const api = {
   open(kind, code) { const old = S; S = null; old?.close(); view?.dispose(); view = null; S = new Session(kind, handlers(), { code }); S.begin(); },
   leave(msg) { startDemo(); ui.home(api, msg); },
   stage(on) { if (on && !pick) { eng.split(false); document.body.classList.remove('split'); pick = stage(eng); } if (!on && pick) { const p = pick; pick = null; p.av?.dispose(); dispose(p.scene); if (view) { eng.mood(view.scene, VIEWS[view.mode.id].mood); cam.snap = true; } } return pick; },
-  camera() { const c = view?.mode.cam; if (!c || c.follow || c.side || c.chase || view.mode.flat) return; camMode = (camMode + 1) % 3; cam.snap = false; ui.toast(['Камера: общий вид', 'Камера: за спиной', 'Камера: сверху'][camMode]); },
   dance() { S?.cmd({ t: 'dance', slot: 0 }); },
 };
 
@@ -119,7 +137,7 @@ function frame(now) {
 }
 (async () => {
   try {
-    eng = new Engine(canvas); ui.init(api); await Promise.all([R.init(), eng.sky(), document.fonts.load('700 40px "Shantell Sans"', 'Аә'), document.fonts.load('600 20px "Golos Text"', 'Аә')]); port = new Portraits(eng); bindView(canvas); if (!ui.invited()) startDemo(); eng.onq = () => eng.fitShadow(true); window.__p = { api, eng, get view() { return view; }, get S() { return S; }, cam, look, input, THREE }; requestAnimationFrame(frame); ui.ready(api); setTimeout(early, 4000);
+    eng = new Engine(canvas); ui.init(api); await Promise.all([R.init(), eng.sky(), document.fonts.load('900 40px "Fira Sans Extra Condensed"', 'Аә'), document.fonts.load('600 20px "Golos Text"', 'Аә')]); port = new Portraits(eng); bindView(canvas); if (!ui.invited()) startDemo(); eng.onq = () => eng.fitShadow(true); window.__p = { api, eng, get view() { return view; }, get S() { return S; }, cam, look, input, THREE }; requestAnimationFrame(frame); ui.ready(api); setTimeout(early, 4000);
   } catch (e) { console.error(e); ui.fail(e); }
 })();
 addEventListener('pagehide', () => { if (S?.kind === 'host') S.net?.all({ t: 'bye' }); });

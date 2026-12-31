@@ -1,17 +1,15 @@
 import { WALK, walk, dash, dashHits, knock, clamp } from '../sim/phys.js';
-export const W = 18, D = 12;
-export const DESKS = [-5.6, 0, 5.6].flatMap((x) => [-3.3, 0.4, 4.1].map((z) => [x, z])).filter(([x, z]) => x || z !== 0.4);
+export const W = 26, D = 18, TALL = 5.2;
+export const DESKS = [-9.2, -4.6, 0, 4.6, 9.2].flatMap((x) => [-4.4, 0.4, 5.2].map((z) => [x, z])).filter(([x, z]) => x || z !== 0.4);
 export default {
   id: 'potato', name: 'Горячая картошка', rule: 'Не останься с картошкой в руках, когда она лопнет.',
-  how: ['Картошка у тебя? Догони любого и коснись: она перейдёт к нему.', 'У кого лопнула, тот выбыл. Последний побеждает.', 'Чем чаще она мигает, тем меньше времени.'], act: 'Рывок', dp: 9, time: 120, walk: { ...WALK, jump: 0 },
-  cam: { pos: [0, 13.8, 12.5], look: [0, 0, 0.8], fov: 43 },
+  how: ['Картошка у тебя? Догони любого и коснись: она перейдёт к нему.', 'У кого лопнула, тот выбыл. Последний побеждает.', 'Чем чаще она мигает, тем меньше времени. На парты можно запрыгнуть.'], act2: 'Рывок', dp: 9, time: 130, walk: { ...WALK, jump: 7.6 }, cam: {},
   arena(ph) {
-    ph.box(0, -0.5, 0, W + 8, 1, D + 8);
-    for (const s of [-1, 1]) { ph.box((s * (W + 1)) / 2, 2, 0, 1, 6, D + 3); ph.box(0, 2, (s * (D + 1)) / 2, W + 3, 6, 1); }
-    ph.box(0, 0.5, -D / 2 + 1.1, 2.6, 1, 0.9); // стол учителя
+    ph.room(W, D, TALL);
+    ph.box(0, 0.4, -D / 2 + 1.6, 2.6, 0.8, 0.9); // стол учителя
   },
   start(g) {
-    g.ring(4.7, 0, 0.4); // круг между партами
+    g.ring(6.8, 0, 0.4); // круг между партами
     const B = g.ph.R.ColliderDesc;
     for (const [x, z] of DESKS) { const b = g.ph.body(x, 0.4, z, { lin: 2.2, ang: 2.5 }); g.ph.add(B.cuboid(0.62, 0.38, 0.36), 0, 0, 0, { body: b, layer: g.PROP, mass: 26, f: 0.9 }); g.objs.push({ k: 'desk', b }); }
     g.st.h = 0; g.st.wait = 1; g.st.n = 0;
@@ -46,16 +44,16 @@ export default {
   snap: (g) => ({ h: g.st.h, k: g.st.h ? +clamp(1 - g.st.left / g.st.fuse, 0, 1).toFixed(2) : 0 }),
   bot(g, p) {
     const t = p.b.translation(), hold = g.st.h === p.id, h = g.live.find((q) => q.id === g.st.h);
-    let x = 0, z = 0, press = false;
-    if (hold) { const q = g.near(p); if (q) { const u = q.b.translation(), v = q.b.linvel(); x = u.x + v.x * 0.25 - t.x; z = u.z + v.z * 0.25 - t.z; press = Math.hypot(x, z) < 3.4 && g.rnd() < 0.08; } }
+    let x = 0, z = 0, act = false;
+    if (hold) { const q = g.near(p); if (q) { const u = q.b.translation(), v = q.b.linvel(); x = u.x + v.x * 0.25 - t.x; z = u.z + v.z * 0.25 - t.z; act = Math.hypot(x, z) < 3.4 && g.rnd() < 0.08; } }
     else if (h) {
       const u = h.b.translation(), dx = t.x - u.x, dz = t.z - u.z, l = Math.hypot(dx, dz) || 1;
-      if (l < 6.5) { x = dx / l; z = dz / l; press = l < 2 && g.rnd() < 0.05; }
+      if (l < 6.5) { x = dx / l; z = dz / l; act = l < 2 && g.rnd() < 0.05; }
       x -= t.x * 0.13 * (Math.abs(t.x) > W / 2 - 2 ? 3 : 1); z -= t.z * 0.16 * (Math.abs(t.z) > D / 2 - 2 ? 3 : 1);
       p.ai.s = (p.ai.s ?? (g.rnd() < 0.5 ? 1 : -1)); if (g.rnd() < 0.01) p.ai.s *= -1; x += -dz / l * 0.5 * p.ai.s; z += dx / l * 0.5 * p.ai.s;
     } else { x = -t.x * 0.1; z = -t.z * 0.1; }
     // обход парт
     for (const o of g.objs) { const u = o.b.translation(), dx = t.x - u.x, dz = t.z - u.z, l = Math.hypot(dx, dz); if (l < 1.7 && l > 0.01) { x += (dx / l) * (1.7 - l) * 1.4 - (dz / l) * 0.4; z += (dz / l) * (1.7 - l) * 1.4 + (dx / l) * 0.4; } }
-    const l = Math.hypot(x, z); return l > 0.15 ? { x: x / Math.max(1, l), z: z / Math.max(1, l), press } : { x: 0, z: 0, press: false };
+    const l = Math.hypot(x, z); return l > 0.15 ? { x: x / Math.max(1, l), z: z / Math.max(1, l), act } : { x: 0, z: 0, act: false };
   },
 };

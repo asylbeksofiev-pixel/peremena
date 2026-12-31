@@ -4,12 +4,15 @@ export const BODY = { r: 0.4, half: 0.47, h: 0.87 }; // капсула чело�
 const bits = (is, hits) => ((is << 16) | hits) >>> 0;
 export const LAYER = {
   world: bits(1, 0xffff),
-  player: bits(2, 1 | 2 | 4),
-  prop: bits(4, 1 | 2 | 4),
+  air: bits(32, 2 | 4), // невидимая стенка: держит людей и предметы, а камера её не замечает
+  player: bits(2, 1 | 2 | 4 | 32),
+  prop: bits(4, 1 | 2 | 4 | 32),
   debris: bits(8, 1 | 8 | 16), // обломки: только картинка, на игру не влияют
   ghost: bits(16, 8), // тела игроков для обломков
 };
 const WORLD_ONLY = bits(0xffff, 1 | 4);
+/** во что упирается камера: только видимые неподвижные стены */
+export const SEEN = bits(0xffff, 1);
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, k) => a + (b - a) * k;
@@ -47,6 +50,18 @@ export class Phys {
   }
   box(x, y, z, w, h, d, o) { return this.add(this.R.ColliderDesc.cuboid(w / 2, h / 2, d / 2), x, y, z, o); }
   cyl(x, y, z, r, h, o) { return this.add(this.R.ColliderDesc.cylinder(h / 2, r), x, y, z, o); }
+  /** закрытая комната: пол, четыре стены, потолок. Камера упирается в те же стены, что видит игрок */
+  room(w, d, h, o) {
+    this.box(0, -0.5, 0, w + 4, 1, d + 4); this.box(0, h + 0.5, 0, w + 2, 1, d + 2);
+    for (const s of [-1, 1]) { this.box((s * (w + 1)) / 2, h / 2, 0, 1, h, d + 2, o); this.box(0, h / 2, (s * (d + 1)) / 2, w + 2, h, 1, o); }
+  }
+  /** горка: поднимается от 0 до h вдоль своей оси z */
+  ramp(x, z, w, h, d, ry = 0, y = 0, o = {}) {
+    const c = Math.cos(ry), n = Math.sin(ry), pts = []; for (const a of [-w / 2, w / 2]) for (const [b, e] of [[-d / 2, 0], [d / 2, 0], [d / 2, h]]) pts.push(x + a * c + b * n, y + e, z - a * n + b * c);
+    return this.hull(new Float32Array(pts), o);
+  }
+  /** холм со срезанной верхушкой: заехать можно с любой стороны */
+  mound(x, z, w, d, top, deep, h, o = {}) { const p = []; for (const a of [-1, 1]) for (const b of [-1, 1]) p.push(x + (a * w) / 2, 0, z + (b * d) / 2, x + (a * top) / 2, h, z + (b * deep) / 2); return this.hull(new Float32Array(p), o); }
   ball(x, y, z, r, o) { return this.add(this.R.ColliderDesc.ball(r), x, y, z, o); }
   hull(points, o) { const d = this.R.ColliderDesc.convexHull(points); return d && this.add(d, 0, 0, 0, o); }
   cut(id) {
@@ -94,25 +109,39 @@ export function walk(ph, p, inp, dt, o = WALK) {
   p.stun = Math.max(0, p.stun - dt);
   p.dash = Math.max(0, p.dash - dt);
   p.cd = Math.max(0, p.cd - dt);
-  let len = Math.hypot(inp.x, inp.z), ix = inp.x, iz = inp.z;
+  p.down = Math.max(0, (p.down ?? 0) - dt); // лежит: сбили с ног
+  p.safe = Math.max(0, (p.safe ?? 0) - dt);
+  p.slide = Math.max(0, (p.slide ?? 0) - dt);
+  p.sc = Math.max(0, (p.sc ?? 0) - dt);
+  const free = p.stun <= 0 && p.down <= 0;
+  let len = p.down > 0 ? 0 : Math.hypot(inp.x, inp.z), ix = len && inp.x, iz = len && inp.z;
   if (len > 1) { ix /= len; iz /= len; len = 1; }
-  const grip = (on ? o.acc : o.air) * (p.stun > 0 ? 0.1 : p.dash > 0 ? 0.35 : 1);
+  const grip = (on ? o.acc : o.air) * (p.stun > 0 ? 0.1 : p.down > 0 ? 0.3 : p.slide > 0 ? 0.12 : p.dash > 0 ? 0.35 : 1);
   const dx = ix * o.speed - v.x, dz = iz * o.speed - v.z, d = Math.hypot(dx, dz), k = d > 1e-4 ? Math.min(1, (grip * dt) / d) : 0;
   let vy = v.y;
-  p.jb = inp.press ? 0.13 : p.jb - dt; // нажатие чуть раньше приземления не теряется
-  if (o.jump && p.jb > 0 && p.air < 0.1 && p.stun <= 0) { vy = o.jump; p.jb = 0; p.air = 1; p.on = false; p.hop = true; }
+  p.jb = inp.press || inp.hold ? 0.13 : p.jb - dt; // нажатие чуть раньше приземления не теряется, а зажатая кнопка прыгает снова и снова
+  if (o.jump && p.jb > 0 && p.air < 0.1 && free && p.slide <= 0) { vy = o.jump; p.jb = 0; p.air = 1; p.on = false; p.hop = true; }
   if (vy < 0 && !on) vy -= 9 * dt; // падаем быстрее, чем взлетаем: прыжок не «ватный»
   p.vy = vy;
   p.b.setLinvel({ x: v.x + dx * k, y: vy, z: v.z + dz * k }, true);
-  if (len > 0.12 && p.stun <= 0) p.yaw += clamp(wrap(Math.atan2(ix, iz) - p.yaw), -13 * dt, 13 * dt);
+  if (len > 0.12 && free && p.slide <= 0) p.yaw += clamp(wrap(Math.atan2(ix, iz) - p.yaw), -13 * dt, 13 * dt);
 }
 
+/** бросок тела вперёд: туда, куда жмут, а без нажатия туда, куда смотрит */
+function lunge(p, inp, power, up) {
+  const l = Math.hypot(inp.x, inp.z), x = l > 0.15 ? inp.x / l : Math.sin(p.yaw), z = l > 0.15 ? inp.z / l : Math.cos(p.yaw), v = p.b.linvel();
+  p.b.setLinvel({ x: v.x * 0.4 + x * power, y: v.y + up, z: v.z * 0.4 + z * power }, true);
+  p.yaw = Math.atan2(x, z);
+}
+/** подкат: едет по земле ногами вперёд; true, если получился */
+export function slide(p, inp, power = 9) {
+  if (!inp.slide || p.sc > 0 || p.stun > 0 || p.down > 0 || !p.on) return false;
+  lunge(p, inp, power, 0); p.slide = 0.55; p.sc = 1.6; p.dash = 0; return true;
+}
 /** рывок вперёд; true, если получился */
 export function dash(p, inp, power = 9, cd = 1.1) {
-  if (!inp.press || p.cd > 0 || p.stun > 0) return false;
-  const l = Math.hypot(inp.x, inp.z), x = l > 0.15 ? inp.x / l : Math.sin(p.yaw), z = l > 0.15 ? inp.z / l : Math.cos(p.yaw), v = p.b.linvel();
-  p.b.setLinvel({ x: v.x * 0.4 + x * power, y: v.y + 1.2, z: v.z * 0.4 + z * power }, true);
-  p.yaw = Math.atan2(x, z);
+  if (!inp.act || p.cd > 0 || p.stun > 0 || p.down > 0) return false;
+  lunge(p, inp, power, 1.2);
   p.dash = 0.28;
   p.cd = cd;
   return true;
@@ -123,6 +152,9 @@ export function knock(p, x, z, power, up = 2.5, stun = 0.4) {
   p.b.setLinvel({ x: v.x + (x / l) * power, y: Math.max(v.y, 0) + up, z: v.z + (z / l) * power }, true);
   p.stun = Math.max(p.stun, stun);
 }
+
+/** сбить с ног: пока лежит, встать нельзя. Сразу после подъёма второй раз не уронят */
+export function fell(p, sec = 2) { if (p.safe > 0) return false; p.down = sec; p.safe = sec + 1.4; p.dash = p.slide = 0; return true; }
 
 /** столкновения рывком: кто влетел, тот толкает */
 export function dashHits(g, power = 8.5, onHit) {
