@@ -1,14 +1,15 @@
 // Школьный двор: здесь ждут друзей, гуляют и выбирают игру, вставая у меловых досок.
-import { WALK, spawnBody, walk, clamp } from '../sim/phys.js';
+import { LAYER, WALK, walk, clamp } from '../sim/phys.js';
 
-export const YARD = { x: 27, z0: -19, z1: 19, wall: 31, south: 25 };
-export const SCHOOL = { z: -22, w: 58, d: 13, floors: 3, fh: 3.6 };
+export const YARD = { x: 28, z0: -14, z1: 22, wall: 32, south: 25 };
+/** школа: дуга вокруг двора. front: где вход, C: середина дуги, r2: радиус выступающей середины */
+export const SCHOOL = { front: -15.5, R: 32, C: 4, mid: 0.35, half: 1.5, r2: 11.5 };
 export const boardSpots = (n) => Array.from({ length: n }, (_, i) => {
-  const right = i % 2 === 0, k = i >> 1, a = ((74 - k * 15.5) * Math.PI) / 180, x = (right ? 1 : -1) * Math.cos(a) * 17, z = 3 - Math.sin(a) * 13;
-  return { x, z, ry: Math.atan2(-x, 4 - z) };
+  const right = i % 2 === 0, k = i >> 1, a = ((77 - k * 14.5) * Math.PI) / 180, x = (right ? 1 : -1) * Math.cos(a) * 18.5, z = 3 - Math.sin(a) * 13;
+  return { x, z, ry: Math.atan2(-x, 5 - z) };
 });
-export const TREES = [[-29, 12, 1.15], [-27, 22, 1], [-14, 23.5, 1.2], [3, 24, 0.95], [16, 23, 1.15], [28, 20, 1.05], [29.5, 6, 1.2], [-30, -2, 1], [30, -8, 0.95], [-29, -13, 1.1]];
-export const LAMPS = [[-20, 15], [20, 15], [-22, -8], [22, -8]];
+export const TREES = [[-29, 9, 1.15], [-28.6, 17, 1], [-21, 22.6, 1.2], [-12, 22.8, 0.95], [12.4, 22.8, 1.05], [21, 22.6, 1.15], [28.6, 17, 1.05], [29, 9, 1.2]];
+export const LAMPS = [[-20, 15], [20, 15], [-24.5, -6], [24.5, -6]];
 export const BENCHES = [[-23.5, 4, Math.PI / 2], [-23.5, 8, Math.PI / 2], [23.5, 2, -Math.PI / 2], [-6, 18.2, Math.PI], [6, 18.2, Math.PI]];
 export const BARS = { x: 21, z: 10 }; // турники
 export const GOAL = { x: -14, z: 17 };
@@ -20,19 +21,20 @@ export default {
   arena(ph, podium) {
     if (podium) for (const [x, h] of STEPS) ph.box(x, h / 2, 2, 2, h, 1.8);
     ph.box(0, -0.5, 0, 120, 1, 120);
-    const { z, w, d, floors, fh } = SCHOOL;
-    ph.box(0, 6, z - d / 2, w, 12, d);
-    // крыльцо: три ступени пологим скосом и две колонны
-    ph.box(0, 0.12, z + 2.1, 9, 0.24, 4.2); ph.box(0, 0.3, z + 1.6, 8, 0.2, 3.2);
-    for (const s of [-1, 1]) { ph.cyl(s * 3.6, 2, z + 2.8, 0.22, 4); ph.box(s * 7.4, 0.35, z + 1, 4.4, 0.7, 1.1); }
-    for (const [x, zz, ww, dd] of [[0, YARD.south + 1.4, 80, 0.6], [YARD.wall + 1, 0, 0.6, 80], [-YARD.wall - 1, 0, 0.6, 80]]) ph.box(x, 3, zz, ww, 8, dd);
+    const { front, R, C, mid, half, r2 } = SCHOOL, st = (half - mid) / 8, cz = front - r2;
+    ph.cyl(0, 8, cz, 9.5, 16); for (let i = 0; i < 6; i++) ph.cyl(0, 0.075 * (i + 1), cz, 14 - i * 0.45, 0.15 * (i + 1)); for (let i = -4; i <= 4; i++) ph.cyl(Math.sin(i * 0.255) * 10.75, 2.3, cz + Math.cos(i * 0.255) * 10.75, 0.24, 4.6);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 8; i++) { const a = s * (mid + (i + 0.5) * st); ph.box(Math.sin(a) * (R + 0.2), 7, C - Math.cos(a) * (R + 0.2), R * st + 0.5, 14, 1, { ry: -a }); }
+      ph.box(s * (YARD.wall + 0.6), 1, 13.5, 0.4, 2, 24); ph.box(s * (YARD.wall + 0.6), 5, 13.5, 0.4, 12, 26, { layer: LAYER.air });
+    }
+    ph.box(0, 1, YARD.south, 66, 2, 1); ph.box(0, 5, YARD.south, 66, 12, 1, { layer: LAYER.air });
     for (const [x, zz, s] of TREES) ph.cyl(x, 1.5, zz, 0.26 * s, 3);
     for (const [x, zz] of LAMPS) ph.cyl(x, 2, zz, 0.13, 4);
     for (const [x, zz, r] of BENCHES) ph.box(x, 0.24, zz, 1.9, 0.48, 0.5, { ry: r });
     for (const x of [-1.5, 0, 1.5]) ph.cyl(BARS.x + x, 1.2, BARS.z, 0.05, 2.4);
     for (const s of [-1, 1]) ph.cyl(GOAL.x + s * 1.5, 1, GOAL.z, 0.06, 2);
     ph.box(GOAL.x, 1.98, GOAL.z, 3, 0.1, 0.1);
-    for (const b of boardSpots(ph.boards ?? 10)) ph.box(b.x - Math.sin(b.ry) * 0.75, 0.7, b.z - Math.cos(b.ry) * 0.75, 0.85, 1.4, 0.3, { ry: b.ry });
+    for (const b of boardSpots(ph.boards ?? 10)) ph.box(b.x - Math.sin(b.ry) * 0.85, 1.2, b.z - Math.cos(b.ry) * 0.85, 1.75, 2.4, 0.3, { ry: b.ry });
   },
   start(g) {
     g.ps.forEach((p, i) => this.join(g, p, i));

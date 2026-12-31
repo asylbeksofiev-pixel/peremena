@@ -62,7 +62,8 @@ export default {
   full: (g) => (g.over || !g.st.tr ? {} : { ink: g.live.flatMap((p) => g.st.tr.get(p.id) ?? []) }), // опоздавшему: следы тех, кто ещё едет
   /** бот мысленно проезжает вперёд по пяти дугам и выбирает ту, где дольше нет ни следов, ни стенок */
   bot(g, p, dt) {
-    const a = p.ai, t = p.b.translation(); a.t = (a.t ?? 0) - dt;
+    const a = p.ai, t = p.b.translation(), w0 = p.b.linvel(); a.t = (a.t ?? 0) - dt;
+    a.slow = Math.hypot(w0.x, w0.z) < 2 ? (a.slow ?? 0) + dt : 0; if (a.slow > 0.4) a.turn = g.t + 0.5; if (a.turn > g.t) return { x: p.id % 2 ? 1 : -1, z: 1 }; // упёрся: разворачивается
     if (a.t <= 0) {
       a.t = 0.1 + g.rnd() * 0.04; let best = -1e9; const v = p.b.linvel(), sp = Math.max(8, Math.hypot(v.x, v.z)), q = g.near(p), u = q?.b.translation(), Ray = g.ph.R.Ray;
       const far = u ? Math.hypot(u.x - t.x, u.z - t.z) : 99, cut = far < 22 && far > 5 ? Math.atan2(u.x + Math.sin(q.yaw) * 9 - t.x, u.z + Math.cos(q.yaw) * 9 - t.z) : null;
@@ -70,13 +71,12 @@ export default {
         let yaw = p.yaw, x = t.x, z = t.z, y = t.y, d = 0; const arc = w ? 7 : 0;
         for (; d < 24; d += 0.5) {
           if (d < arc) yaw -= (w * 2.7 * 0.5) / sp; const sx = Math.sin(yaw), sz = Math.cos(yaw);
-          if (d % 2 === 0) { const h = g.ph.w.castRayAndGetNormal(new Ray({ x, y: y + 0.1, z }, { x: sx, y: 0, z: sz }), 2.6, true, undefined, SOLID); if (h && h.normal.y < 0.5) break; const k = g.ph.down(x + sx, y + 1.5, z + sz, 5, p.b); if (k !== null) y = y + 1.5 - k + 0.42; }
+          if (d % 2 === 0) { const h = g.ph.w.castRayAndGetNormal(new Ray({ x, y: y - 0.2, z }, { x: sx, y: 0, z: sz }), 2.6, true, undefined, SOLID); if (h && h.normal.y < 0.5) break; const k = g.ph.down(x + sx, y + 1.5, z + sz, 5, p.b); if (k !== null) y = y + 1.5 - k + 0.42; }
           x += sx * 0.5; z += sz * 0.5; if (d > 0.4 && this.crash(g, p, x, y - 0.4, z, 9)) break;
         }
         const s = d - Math.abs(w) * 1.5 - (cut === null ? 0 : Math.abs(wrap(cut - yaw)) * 1.6) + g.rnd(); if (s > best) { best = s; a.w = w; a.near = d; }
       }
     }
-    if (a.near < 1) return { x: p.id % 2 ? 1 : -1, z: 1 }; // тупик: разворачивается на месте
     return { x: a.w, z: a.near < 6 ? 1 : 0, press: a.near >= 24 && g.rnd() < 0.003 };
   },
 };
