@@ -67,11 +67,11 @@ let probe; const room4 = (ph, from, dir, want) => { probe ??= new R.Ball(0.24); 
 /** куда отойти, если сзади тесно: [подъём, поворот]. Пешком только вверх, машина поперёк коридора: камера уходит вбок, иначе виден один потолок кабины */
 const WALK = [0.25, 0.5, 0.75, 1, 1.25, -0.3, -0.6].map((u) => [u, 0]), CAR = [[0.2, 0], [0.1, 0.6], [0.1, -0.6], [0.15, 1.1], [0.15, -1.1], [0.5, 0], [0.9, 0]];
 /** ставит камеру A за спину точки B. Сзади тесно: поднимает её над головой, под потолком опускает, но не вжимает в стену */
-function back(ph, e, dir0, want, dt, snap) {
+function back(ph, e, dir0, want, dt, snap, fall) {
   const at = (up, side) => { const y = dir0.yaw + side, p = Math.max(-0.12, Math.min(1.42, dir0.pitch + up)); return DIR.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); };
-  let up = 0, side = 0, best = room4(ph, B, at(0, 0), want); for (const [u, w] of dir0.car ? CAR : WALK) { if (best >= SHORT) break; const d = room4(ph, B, at(u, w), want); if (d > best + 0.15) { best = d; up = u; side = w; } }
+  let up = fall ? 1.1 : 0, side = 0, best = fall ? want : room4(ph, B, at(0, 0), want); for (const [u, w] of dir0.car ? CAR : WALK) { if (best >= SHORT) break; const d = room4(ph, B, at(u, w), want); if (d > best + 0.15) { best = d; up = u; side = w; } }
   e.side = snap ? side : e.side + (side - e.side) * (1 - Math.exp(-dt * 4));
-  e.up = snap ? up : e.up + (up - e.up) * (1 - Math.exp(-dt * (Math.abs(up) > Math.abs(e.up) ? 11 : 3))); const d = room4(ph, B, at(e.up, e.side), want); e.d = snap || d < e.d ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * 5)); return A.copy(DIR).multiplyScalar(e.d).add(B);
+  e.up = snap ? up : e.up + (up - e.up) * (1 - Math.exp(-dt * (Math.abs(up) > Math.abs(e.up) ? 11 : 3))); const dir = at(e.up, e.side), d = fall ? want : room4(ph, B, dir, want); e.d = snap || d < e.d ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * 5)); return A.copy(DIR).multiplyScalar(e.d).add(B);
 }
 /** чей взгляд: свой у каждого из двоих, наблюдатель смотрит первым */
 const eye = (f) => (f[3] ? 0 : f[0].slot);
@@ -80,7 +80,7 @@ function follow(v, f, asp, dt) {
   const st = f[1], i = eye(f), L = look[i], e = eyes[i], c = v.mode.cam, now = performance.now(), sp = Math.hypot(st.vx, st.vz);
   if (!input.two) { if (pressed('KeyQ')) L.yaw += dt * 2.4; if (pressed('KeyE')) L.yaw -= dt * 2.4; }
   if (f[3] || ((input.auto || input.two) && sp > 2 && now - L.moved > 1400)) { const d = wrap(st.yaw + Math.PI - L.yaw); if (f[3] || Math.abs(d) < 2.4) L.yaw += d * Math.min(1, dt * (f[3] ? 1.6 : 0.95)); } // телефон, экран пополам и наблюдатель: камера сама встаёт за спину
-  B.set(st.x, st.y + 0.75, st.z); back(v.ctx.ph, e, L, (c.dist ?? 5.6) * (asp < 1 ? 1.25 : 1), dt, cam.snap || e.fresh); const k = Math.min(1, e.d / 4) * clamp(1 - e.up * 1.2, 0, 1); B.x -= Math.sin(L.yaw) * 0.9 * k; B.z -= Math.cos(L.yaw) * 0.9 * k; B.y += 0.3 * k; return (asp < 1 ? 66 : 56) + Math.max(0, e.up) * 12;
+  B.set(st.x, st.y + 0.75, st.z); back(v.ctx.ph, e, L, (c.dist ?? 5.6) * (asp < 1 ? 1.25 : 1), dt, cam.snap || e.fresh, v.mode.id === 'ice' && st.vy < -6 /* проваливается: смотрим сверху в ту же дыру, лёд не заслоняет */); const k = Math.min(1, e.d / 4) * clamp(1 - e.up * 1.2, 0, 1); B.x -= Math.sin(L.yaw) * 0.9 * k; B.z -= Math.cos(L.yaw) * 0.9 * k; B.y += 0.3 * k; return (asp < 1 ? 66 : 56) + Math.max(0, e.up) * 12;
 }
 /** кого показываем: своих; если свои выбыли, полторы секунды место, где это случилось, потом живого игрока */
 function whom(v, me) {

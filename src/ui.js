@@ -167,7 +167,7 @@ const idle = () => (A.s.host ? 'Встаньте вместе у одного щ
 /** свои выбыли: говорим, за кем смотрит камера, и убираем кнопки */
 export function watch(name) { HU.touch.hidden = true; HU.tip.replaceChildren(h('b', 'Ты выбыл. Смотришь за: ' + name)); }
 export function big(t, c = '') { const e = h('div.shout' + (c ? '.' + c : t.length < 2 ? '.dig' : ''), t); HU.big.replaceChildren(e); setTimeout(() => e.remove(), 950); }
-export function outed(p, m) { if (!p) return; if (p.conn === A.s.me && !input.two) big('Выбыл', 'bad'); else if (m.how !== 'left') toast(p.look.name + ' выбывает'); }
+export function outed(p, m) { if (!p) return; if (p.conn === A.s.me && !input.two) { big('Выбыл', 'bad'); HU.touch.hidden = true; HU.tip.replaceChildren(h('b', 'Ты выбыл. Ждём, кто победит')); } else if (m.how !== 'left') toast(p.look.name + ' выбывает'); }
 const GN = { 5: 'пять', 4: 'четыре', 3: 'три', 2: 'два' };
 function results(m) {
   const s = A.s, mode = byId(m.mode), rows = m.result.map((r) => ({ ...r, p: s.players.get(r.id) })).filter((r) => r.p), me = rows.find((r) => r.p.conn === s.me); play(me && me.place === 0 ? 'win' : 'lap');
