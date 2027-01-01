@@ -1,6 +1,6 @@
 // Горячая картошка: кабинет математики, парты разлетаются.
 import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, inst, mat, mesh, put, white } from './kit.js';
+import { Batch, M4, canvasTex, cyl, flat, mat, mesh } from './kit.js';
 import { ICONS, Movers, bookcase, deskMovers, chalk, decal, lockers, plant, poster, room, smart } from './common.js';
 import { D, TALL, W } from '../modes/potato.sim.js';
 import { rng } from '../sim/phys.js';

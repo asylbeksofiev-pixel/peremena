@@ -1,6 +1,6 @@
 // Змейка в тетради: маленькие бегуны тащат ручки, за ними остаётся линия чернил.
 import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, ground, mat, mesh } from './kit.js';
+import { Batch, M4, canvasTex, cyl, flat, ground, mat } from './kit.js';
 import { decal, stationery } from './common.js';
 import { Marks } from './fx.js';
 import { Avatar } from './avatar.js';

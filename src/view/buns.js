@@ -1,9 +1,9 @@
 // Булочки: школьная столовая, выпечка падает сверху.
 import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, mat, mesh, put, white } from './kit.js';
-import { decal, plant, poster, room } from './common.js';
+import { Batch, M4, cyl, flat, mat, mesh, put, white } from './kit.js';
+import { plant, poster, room } from './common.js';
 import { D, TABLES, TALL, W } from '../modes/buns.sim.js';
-import { rng } from '../sim/phys.js';
+import '../sim/phys.js';
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), Mx = new THREE.Matrix4(), SC = new THREE.Vector3(1, 1, 1);
 const colored = (g, f) => { const p = g.attributes.position, c = new Float32Array(p.count * 3), k = new THREE.Color(); for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); k.set(f(V, i)); c.set([k.r, k.g, k.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
 const bun = () => { const g = new THREE.SphereGeometry(0.34, 28, 18), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const a = Math.atan2(V.z, V.x), s = 1 + 0.045 * Math.cos(a * 5) * (V.y > -0.05 ? 1 : 0.2); V.x *= s; V.z *= s; V.y *= V.y < 0 ? 0.42 : 0.82; p.setXYZ(i, V.x, V.y, V.z); } g.computeVertexNormals(); return colored(g, (v) => (v.y < -0.06 ? '#e9c07c' : v.y < 0.06 ? '#d99a4a' : v.y < 0.2 ? '#b8692a' : '#a4561d')); };

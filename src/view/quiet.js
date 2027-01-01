@@ -1,7 +1,7 @@
 // Завуч не видит: длинный школьный коридор. Завуч в конце: спиной, оборачивается, смотрит.
 import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, glow, mat, mesh, put, white } from './kit.js';
-import { decal, door, lampOn, lockers, outside, plant, room, textTex } from './common.js';
+import { Batch, M4, canvasTex, flat, mat, mesh, put } from './kit.js';
+import { decal, door, lockers, plant, room, textTex } from './common.js';
 import { waves } from './school.js';
 import { Avatar } from './avatar.js';
 import { COVER, EYE, FIN, L, START, TALL, W } from '../modes/quiet.sim.js';

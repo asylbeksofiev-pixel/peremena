@@ -1,9 +1,9 @@
 // Сумо: круглый помост с татами в спортзале. Куски края дрожат и падают настоящими телами.
 import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, inst, mat, mesh, meters, put, white } from './kit.js';
+import { Batch, M4, box, canvasTex, cyl, flat, mat, meters, put, white } from './kit.js';
 import { decal, poster, room } from './common.js';
 import { HALL, RINGS, TOP_Y, sector } from '../modes/sumo.sim.js';
-import { net } from './hub.js';
+import './hub.js';
 const secGeo = (ring, inset = 0) => { const n = ring.n, s = (Math.PI * 2) / n, sh = new THREE.Shape(), r0 = ring.r0 + inset, r1 = ring.r1 - inset, a = s / 2 - 0.012 - inset * 0.12; sh.absarc(0, 0, r1, -a, a, false); sh.absarc(0, 0, r0, a, -a, true); sh.closePath(); const mid = (ring.r0 + ring.r1) / 2, g = new THREE.ExtrudeGeometry(sh, { depth: 0.55 - (inset ? 0.52 : 0.05), bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.025, bevelSegments: 2, curveSegments: 6 }); g.rotateX(-Math.PI / 2); g.translate(-mid, inset ? 0.265 : -0.25, 0); return meters(g); };
 /** щит с кольцом и сеткой; m ставит его на стену */
 function hoop(scene, b, m) {

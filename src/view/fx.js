@@ -1,5 +1,5 @@
 // Частицы и обломки. Это картинка: на правила игры не влияет, у каждого считается своя.
-import { THREE, U } from './engine.js';
+import { THREE } from './engine.js';
 import { flat, white } from './kit.js';
 import { LAYER } from '../sim/phys.js';
 const N = 700, V = new THREE.Vector3(), C = new THREE.Color(), rnd = Math.random;

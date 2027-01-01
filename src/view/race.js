@@ -1,7 +1,7 @@
 // Гонка по школе: холл, коридоры, оранжерея, второй этаж, спортзал с трамплином, столовая.
 import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, glow, inst, mat, mesh, meters, white } from './kit.js';
-import { ICONS, chalk, chaser, decal, door, lampOn, lie, lockers, outside, plant, textTex } from './common.js';
+import { Batch, M4, box, canvasTex, cyl, flat, glow, inst, mat, mesh, meters } from './kit.js';
+import { ICONS, chalk, chaser, decal, door, lampOn, lie, lockers, outside, textTex } from './common.js';
 import { waves } from './school.js';
 import { Garden, glasshouse, parrots } from './green.js';
 import { Marks } from './fx.js';

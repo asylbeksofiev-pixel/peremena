@@ -1,6 +1,6 @@
 // Вышибалы: спортзал, мячи, маты вместо укрытий.
 import { THREE } from './engine.js';
-import { Batch, M4, flat, mat, mesh, put, white } from './kit.js';
+import { Batch, M4, flat, mat, put, white } from './kit.js';
 import { Movers } from './common.js';
 import { gym } from './sumo.js';
 import { BR, D, MATS, TALL, W } from '../modes/dodge.sim.js';

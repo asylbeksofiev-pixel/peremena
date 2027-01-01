@@ -1,6 +1,6 @@
 // Блочный персонаж: тело, волосы прядями, лицо (рисованное или фото), походка от физики, ragdoll.
 import { THREE, patch } from './engine.js';
-import { Batch, box, canvasTex, flat, mat, meters, white, M4 } from './kit.js';
+import { Batch, box, canvasTex, flat, mat, white, M4 } from './kit.js';
 import { LAYER, clamp, rng, wrap } from '../sim/phys.js';
 export const COLORS = ['#e5484d', '#2f7de1', '#f2b01e', '#3fa34d', '#9b5de5', '#f07f2f', '#1fa7a0', '#e568a8'];
 export const S = 0.33; // модель высотой 5,34 единицы -> 1,76 м

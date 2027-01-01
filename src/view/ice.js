@@ -1,6 +1,6 @@
 // Тонкий лёд: четыре этажа льда в ледяном колодце перед школой, зимний вечер. Трещины растут, плитки раскалываются и тонут.
-import { THREE, U, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, glow, ground, inst, mat, mesh, put, white } from './kit.js';
+import { THREE, patch } from './engine.js';
+import { Batch, M4, cyl, flat, glow, inst, mat, mesh, put, white } from './kit.js';
 import { blocks, fence, textTex } from './common.js';
 import { arc } from './school.js';
 import { FLOORS, GAP, HEX, RIM, TILES, floorOf, topOf, unpack } from '../modes/ice.sim.js';

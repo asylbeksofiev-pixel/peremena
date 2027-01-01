@@ -1,12 +1,12 @@
 // Экраны и надписи поверх игры. Имена и коды вставляются только через textContent.
 import qrcode from '../vendor/qrcode.js';
 import { LEN, fixCode } from './net.js';
-import { DEFAULT, FACE_MAX, HAIR, TOP, cleanLook } from './sim/look.js';
+import { DEFAULT, FACE_MAX, HAIR, cleanLook } from './sim/look.js';
 import { GAMES, byId } from './modes/index.js';
 import { LAPS, TRACK } from './modes/race.sim.js';
 import { boardSpots } from './modes/hub.sim.js';
 import { COLORS } from './view/avatar.js';
-import { bindTouch, input, look as view, touch } from './input.js';
+import { bindTouch, input, touch } from './input.js';
 import { play, sound } from './sfx.js';
 
 const $ = (s) => document.querySelector(s);

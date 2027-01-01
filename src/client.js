@@ -1,7 +1,7 @@
 // Игрок: связь с комнатой (своей или чужой), плавность чужих движений, предсказание своих.
 import R from '../vendor/rapier.js';
 import { GuestNet, HostNet, newCode } from './net.js';
-import { BODY, DT, LAYER, Phys, WALK, clamp, dash, lerp, slide, spawnBody, walk, wrap } from './sim/phys.js';
+import { BODY, DT, Phys, WALK, clamp, dash, lerp, slide, spawnBody, walk, wrap } from './sim/phys.js';
 import { Room, VERSION } from './sim/room.js';
 import { cleanLook } from './sim/look.js';
 import { GAMES, byId } from './modes/index.js';
@@ -125,7 +125,7 @@ export class Session {
       if (can) for (const a of inp) {
         const me = this.mine(a[0]); let p = this.pred.find((q) => q.id === me?.id); if (!me) continue;
         if (!p) { const s = this.snaps[this.snaps.length - 1]?.map.get(me.id); if (!s) continue; p = { ...(this.mode.spawn ?? spawnBody)(this.w, s[1], 0, s[3], s[4]), id: me.id, hist: [], ox: 0, oy: 0, oz: 0, n: a[4], k: a[6], sl: a[7] }; p.b.setTranslation({ x: s[1], y: s[2], z: s[3] }, true); this.pred.push(p); }
-        const press = a[4] > p.n, act = a[6] > p.k, slide = a[7] > p.sl; p.n = a[4]; p.k = a[6]; p.sl = a[7]; const fin = this.g.lp?.[this.phase.ids?.indexOf(me.id)]?.[2]; /* доехал: хозяин руль уже не слушает, и мы не слушаем */ const inpt = run && !fin ? { x: a[2], z: a[3], press, hold: !!a[5], act, slide } : { x: 0, z: 0, idle: true }; if (this.mode.dp) dash(p, inpt, this.mode.dp); if (this.mode.sl) slide(p, inpt, this.mode.sl); if (this.mode.control) this.mode.control(this.w, p, inpt, DT); else walk(this.w, p, inpt, DT, run ? this.mode.walk ?? WALK : { ...WALK, jump: 0 });
+        const press = a[4] > p.n, act = a[6] > p.k, sl = a[7] > p.sl; p.n = a[4]; p.k = a[6]; p.sl = a[7]; const fin = this.g.lp?.[this.phase.ids?.indexOf(me.id)]?.[2]; /* доехал: хозяин руль уже не слушает, и мы не слушаем */ const inpt = run && !fin ? { x: a[2], z: a[3], press, hold: !!a[5], act, slide: sl } : { x: 0, z: 0, idle: true }; if (this.mode.dp) dash(p, inpt, this.mode.dp); if (this.mode.sl) slide(p, inpt, this.mode.sl); if (this.mode.control) this.mode.control(this.w, p, inpt, DT); else walk(this.w, p, inpt, DT, run ? this.mode.walk ?? WALK : { ...WALK, jump: 0 });
       }
       this.room?.tick(); this.w?.step(); if (can) for (const p of this.pred) { const t = p.b.translation(), v = p.b.linvel(); p.hist.push([this.seq, t.x, t.y, t.z, v.x, v.y, v.z, p.yaw]); if (p.hist.length > 150) p.hist.shift(); }
     }

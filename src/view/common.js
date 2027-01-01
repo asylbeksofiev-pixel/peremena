@@ -1,6 +1,6 @@
 // Общее для сцен: меловые рисунки игр, доски, окна школы, лампы, забор, движущиеся предметы.
-import { THREE, U, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, inst, mat, mesh, meters, put, setInst, white, windowMat } from './kit.js';
+import { THREE, patch } from './engine.js';
+import { Batch, M4, box, canvasTex, cyl, flat, inst, mat, mesh, meters, setInst, windowMat } from './kit.js';
 import { rng, wrap } from '../sim/phys.js';
 
 // ---------- меловой рисунок: неровная линия с крошкой
@@ -22,37 +22,7 @@ export const ICONS = {
   flip: (c) => { c.line([[14, 30], [186, 30]]); c.line([[14, 172], [186, 172]]); c.man(60, 142, 40, 0.3); c.arc(140, 72, 13); c.line([[140, 60], [140, 44]]); c.line([[128, 32], [140, 46], [152, 32]]); c.line([[100, 130], [100, 70], [88, 84]]); c.line([[100, 70], [112, 84]]); },
   pens: (c) => { c.line([[20, 160], [50, 120], [30, 90], [70, 60], [110, 90], [90, 130], [130, 150], [150, 112]]); c.line([[150, 112], [146, 92], [178, 30], [194, 40], [164, 100]], true); c.line([[146, 92], [164, 100]]); },
 };
-export function iconURL(id, size = 200) { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); g.scale(size / 200, size / 200); ICONS[id]?.(chalk(g, '#f3f1e7', 6, id.length * 7)); return c.toDataURL(); }
 
-export const boardTex = (mode, n) => canvasTex(384, 480, (g, W, H) => {
-  const a = g.createLinearGradient(0, 0, W, H); a.addColorStop(0, '#20382f'); a.addColorStop(1, '#182b25'); g.fillStyle = a; g.fillRect(0, 0, W, H); const r = rng(n * 31 + 4); // разводы от тряпки
-  for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(210,225,215,${0.015 + r() * 0.035})`; g.lineWidth = 20 + r() * 50; g.beginPath(); g.moveTo(r() * W, r() * H); g.quadraticCurveTo(r() * W, r() * H, r() * W, r() * H); g.stroke(); }
-  g.save(); g.translate(52, 40); g.scale(1.4, 1.4); ICONS[mode.id](chalk(g, '#f3f1e7', 6, n + 3)); g.restore();
-  g.fillStyle = '#ffe08a'; g.textAlign = 'center'; let s = 62; do { g.font = `700 ${s}px "Fira Sans Extra Condensed"`; s -= 2; } while (g.measureText(mode.name).width > W - 36 && s > 20); g.fillText(mode.name, W / 2, 410); chalk(g, '#f3f1e7', 4, n).crumbs(W, H);
-});
-/** раскладная доска */
-export function easel(parent, x, z, ry, tex) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; const b = new Batch(), wood = mat('planks', { size: 0.8, roughness: 0.8 }), c = '#d9a066';
-  for (const s of [-1, 1]) { b.box(wood, s * 0.62, 0.86, 0.12, 0.075, 1.78, 0.06, { rx: -0.16, c, r: 0.01 }); b.box(wood, s * 0.6, 0.8, -0.24, 0.06, 1.66, 0.05, { rx: 0.2, c: '#b98350' }); b.box(flat('#8b8f96', { metalness: 0.9, roughness: 0.35 }), s * 0.62, 1.72, -0.02, 0.09, 0.05, 0.1); }
-  b.box(wood, 0, 1.72, -0.01, 1.3, 0.09, 0.07, { rx: -0.16, c, r: 0.01 }); b.box(wood, 0, 0.36, 0.2, 1.3, 0.08, 0.07, { rx: -0.16, c, r: 0.01 }); b.box(wood, 0, 0.42, 0.27, 1.1, 0.025, 0.1, { c }); b.box(flat('#f7f4ea'), -0.3, 0.445, 0.28, 0.1, 0.02, 0.02, { ry: 0.3 }); b.box(flat('#e8a5a0'), -0.12, 0.445, 0.27, 0.08, 0.02, 0.02, { ry: -0.5 }); b.box(flat('#c9b487'), 0.32, 0.46, 0.27, 0.16, 0.05, 0.07); b.build(g);
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(1.17, 1.32), patch(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }))); f.position.set(0, 1.04, 0.128); f.rotation.x = -0.16; f.receiveShadow = true; g.add(f); parent.add(g); return g;
-}
-// ---------- здание: стена с настоящими проёмами, рамы, стекло с комнатами
-export function facade(parent, o) {
-  const { x = 0, y = 0, z = 0, w, floors, fh, bay = 2.9, ry = 0, wall = mat('brick'), band = mat('plaster'), c = '#fff', bc = '#efe3cc', skip = () => false, ww = 1.95, wh = 2.05, sill = 0.85, seed = 1, detail = true } = o;
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g); const b = new Batch(), n = Math.round(w / bay), bw = w / n, t = 0.3, frame = flat('#eef0ee', { roughness: 0.4 }), glass = [], r = rng(seed), wt = (wh * 0.5);
-  for (let f = 0; f < floors; f++) {
-    const y0 = f * fh; b.box(band, 0, y0 + fh - 0.17, -t / 2 + 0.05, w + 0.1, 0.34, t + 0.1, { c: bc }); b.box(wall, 0, y0 + sill / 2, -t / 2, w, sill, t, { c, ao: f ? 0 : 0.35 }); const top = fh - 0.34 - sill - wh; if (top > 0.02) b.box(wall, 0, y0 + sill + wh + top / 2, -t / 2, w, top, t, { c });
-    for (let i = 0; i <= n; i++) { const px = -w / 2 + i * bw, pw = i === 0 || i === n ? (bw - ww) / 2 : bw - ww; b.box(wall, px + (i === 0 ? pw / 2 : i === n ? -pw / 2 : 0), y0 + sill + wh / 2, -t / 2, pw, wh, t, { c }); }
-    for (let i = 0; i < n; i++) {
-      const cx = -w / 2 + (i + 0.5) * bw, cy = y0 + sill + wh / 2; if (skip(i, f, n)) { b.box(wall, cx, cy, -t / 2, ww, wh, t, { c }); continue; }
-      glass.push(M4(cx, cy, -t + 0.06, 0, [ww, wh, 1])); if (!detail) continue;
-      for (const s of [-1, 1]) { b.box(frame, cx + s * (ww / 2 - 0.04), cy, -t + 0.1, 0.08, wh, 0.08); b.box(frame, cx, cy + s * (wh / 2 - 0.04), -t + 0.1, ww, 0.08, 0.08); } b.box(frame, cx - ww * 0.16, cy, -t + 0.11, 0.07, wh, 0.07); b.box(frame, cx + ww * 0.17, cy + wh * 0.2, -t + 0.11, ww * 0.62, 0.055, 0.06);
-      b.box(flat('#c9ccd0', { metalness: 0.6, roughness: 0.4 }), cx, y0 + sill - 0.02, 0.07, ww + 0.16, 0.035, 0.26, { rx: 0.08 }); if (r() < 0.16) b.box(frame, cx + ww * 0.17, cy + wh * 0.33, -t + 0.2, ww * 0.5, wh * 0.26, 0.04, { rx: 0.35 }); // открытая форточка
-    }
-  }
-  b.build(g); inst(g, new THREE.PlaneGeometry(1, 1), windowMat(), glass, { cast: false }); return g;
-}
 export function fence(b, x0, z0, x1, z1, h = 1.9) { // решётка на кирпичном цоколе
   const l = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), n = Math.round(l / 2.6), iron = flat('#2b3a34', { metalness: 0.5, roughness: 0.5 }), at = (u) => [x0 + (x1 - x0) * u, z0 + (z1 - z0) * u]; const [mx, mz] = at(0.5); b.box(mat('brick'), mx, 0.25, mz, l, 0.5, 0.3, { ry, c: '#e8d9cc', ao: 0.3 }); b.box(mat('concrete'), mx, 0.53, mz, l, 0.07, 0.38, { ry });
   for (const y of [0.75, h]) b.box(iron, mx, y, mz, l, 0.05, 0.04, { ry }); for (let i = 0; i <= n; i++) { const [x, z] = at(i / n); b.box(iron, x, h / 2 + 0.3, z, 0.09, h - 0.3, 0.09, { ry }); b.add(iron, new THREE.SphereGeometry(0.07, 8, 6), M4(x, h + 0.2, z)); } const k = Math.round(l / 0.22); for (let i = 0; i < k; i++) { const [x, z] = at((i + 0.5) / k); b.add(iron, new THREE.CylinderGeometry(0.011, 0.011, h - 0.42, 4), M4(x, h / 2 + 0.31, z), { noCast: true }); }

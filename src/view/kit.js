@@ -1,5 +1,5 @@
 // Конструктор мира: материалы с фотофактурой, склейка деталей, модели, деревья, трава, окна с комнатами.
-import { THREE, U, patch } from './engine.js';
+import { THREE, patch } from './engine.js';
 import { rng } from '../sim/phys.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const M4 = (x, y, z, ry = 0, s = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), Array.isArray(s) ? V(...s) : V(s, s, s));

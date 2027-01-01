@@ -1,6 +1,6 @@
 // Танчики: игрушечные танки на парте великана, стены из деревянных кубиков.
 import { THREE, patch } from './engine.js';
-import { Batch, M4, box, canvasTex, cyl, flat, mat, mesh, meters, put, white } from './kit.js';
+import { Batch, M4, box, canvasTex, cyl, flat, mat, mesh, meters, white } from './kit.js';
 import { chaser, decal, lie, room, stationery, wedge } from './common.js';
 import { Marks } from './fx.js';
 import { Avatar } from './avatar.js';
