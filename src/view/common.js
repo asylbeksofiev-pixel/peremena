@@ -99,7 +99,7 @@ export function chaser(c, { d = 5.6, h = 0.7, pitch = 0.3, k = 4.6, ahead = 2.2,
   const cy = [null, null];
   return (A, B, f, dt, asp, n = 0) => {
     const s = f[0]?.[1]; if (!s) { A.set(0, 26, 34); B.set(0, 0, 0); return 50; } if (cy[n] === null || c.cam.snap) cy[n] = s.yaw; cy[n] += wrap(s.yaw - cy[n]) * Math.min(1, dt * k);
-    const y = cy[n], v = Math.hypot(s.vx, s.vz); B.set(s.x, s.y + h, s.z); c.back(y, pitch, (d + v * sp) * (asp < 1 ? 1.2 : 1), dt, n); B.x += Math.sin(y) * ahead; B.z += Math.cos(y) * ahead; return (asp < 1 ? 72 : fov) + v * fk;
+    const y = cy[n], v = Math.hypot(s.vx, s.vz); B.set(s.x, s.y + h, s.z); c.back(y, pitch, (d + v * sp) * (asp < 1 ? 1.2 : 1), dt, n); const dx = B.x - A.x, dz = B.z - A.z, far = ahead * Math.max(0, (dx * Math.sin(y) + dz * Math.cos(y)) / (Math.hypot(dx, dz) || 1)) ** 2; /* камера ушла вбок: смотрим на машину, а не далеко вперёд */ B.x += Math.sin(y) * far; B.z += Math.cos(y) * far; return (asp < 1 ? 72 : fov) + v * fk;
   };
 }
 const RX = [[0, 1], [0, -1], [1, 0], [-1, 0]];
