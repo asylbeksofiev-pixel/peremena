@@ -6,7 +6,7 @@ import { door, lockers, plant } from './common.js';
 export function stage(eng) {
   const scene = new THREE.Scene(), b = new Batch(), pl = mat('plaster', { size: 3 });
   eng.mood(scene, { sun: [-0.55, 0.62, 0.75], sunCol: '#fff0d8', sunI: 3.1, env: 0.55, sky: false, bg: '#dfe6e8', fog: '#dfe6e8', fogR: [20, 60], span: 7, hemi: ['#eaf1fa', '#b9a98f', 0.9], exp: 0.95 });
-  ground(scene, mat('tiles', { size: 2.4 }), 24, 14, 0, 0, 1); b.box(pl, 0, 2.9, -3.1, 24, 2.9, 0.2, { c: '#eef1f1' }); b.box(pl, 0, 0.72, -3.1, 24, 1.44, 0.2, { c: '#b9d5e4' }); b.box(flat('#ee8a2c', { roughness: 0.5 }), 0, 1.45, -2.99, 24, 0.07, 0.03); b.box(flat('#f4f5f3'), 0, 0.08, -2.97, 24, 0.16, 0.05);
+  ground(scene, mat('tiles', { size: 2.4 }), 24, 14, 0, 0, 1); b.box(pl, 0, 2.9, -3.1, 24, 2.9, 0.2, { c: '#eef1f1' }); b.box(pl, 0, 0.72, -3.1, 24, 1.44, 0.2, { c: '#b9d5e4' }); b.box(flat('#ee8a2c'), 0, 1.45, -2.99, 24, 0.07, 0.03); b.box(flat('#f4f5f3'), 0, 0.08, -2.97, 24, 0.16, 0.05);
   lockers(b, M4(-1.6, 0, -3, 0), 13, 0, { seed: 1 }); lockers(b, M4(6.4, 0, -3, 0), 7, 0, { seed: 2 }); door(b, 3.45, -2.98, 0); plant(b, 4.55, 0, -2.5, 3, 2); b.build(scene); put(scene, 'painted_wooden_bench', [M4(-3.4, 0, -2.1)], { fit: [0, 1.9] });
   const st = { av: null, spin: 0.35, t: 0, scene, exp: eng.exp, vig: eng.vig, tint: eng.tint };
   st.show = (look, color = 0) => { if (st.av) { st.av.dress(look); return; } st.av = new Avatar(look, color, { plain: true }); scene.add(st.av.root); };

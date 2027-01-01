@@ -25,9 +25,9 @@ export default {
     ph.cyl(0, 8, cz, 9.5, 16); for (let i = 0; i < 6; i++) ph.cyl(0, 0.075 * (i + 1), cz, 14 - i * 0.45, 0.15 * (i + 1)); for (let i = -4; i <= 4; i++) ph.cyl(Math.sin(i * 0.255) * 10.75, 2.3, cz + Math.cos(i * 0.255) * 10.75, 0.24, 4.6);
     for (const s of [-1, 1]) {
       for (let i = 0; i < 8; i++) { const a = s * (mid + (i + 0.5) * st); ph.box(Math.sin(a) * (R + 0.2), 7, C - Math.cos(a) * (R + 0.2), R * st + 0.5, 14, 1, { ry: -a }); }
-      ph.box(s * (YARD.wall + 0.6), 1, 13.5, 0.4, 2, 24); ph.box(s * (YARD.wall + 0.6), 5, 13.5, 0.4, 12, 26, { layer: LAYER.air });
+      ph.box(s * (YARD.wall + 0.6), 1, 13.5, 0.4, 2, 24); ph.box(s * (YARD.wall - 0.2), 5, 13.5, 2, 12, 26, { layer: LAYER.air }); // ближе к забору не подойти: иначе камера видит забор, а не игрока
     }
-    ph.box(0, 1, YARD.south, 66, 2, 1); ph.box(0, 5, YARD.south, 66, 12, 1, { layer: LAYER.air });
+    ph.box(0, 1, YARD.south, 66, 2, 1); ph.box(0, 5, YARD.south - 0.8, 66, 12, 2.6, { layer: LAYER.air }); ph.cyl(0, 8, SCHOOL.front - SCHOOL.r2, 12.5, 16, { layer: LAYER.air }); // под козырёк тоже
     for (const [x, zz, s] of TREES) ph.cyl(x, 1.5, zz, 0.26 * s, 3);
     for (const [x, zz] of LAMPS) ph.cyl(x, 2, zz, 0.13, 4);
     for (const [x, zz, r] of BENCHES) ph.box(x, 0.24, zz, 1.9, 0.48, 0.5, { ry: r });

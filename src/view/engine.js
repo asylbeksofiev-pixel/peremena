@@ -67,9 +67,8 @@ export class Engine {
     const saved = localStorage.getItem('prmn-q'); if (saved !== null && saved !== 'auto') { this.q = +saved; this.auto = false; this.scale = 1; }
     addEventListener('resize', () => this.size()); this.build();
   }
-  async sky() { // фото неба для глаз и HDR того же неба для света и отражений
-    const [hdr, jpg] = await Promise.all([new THREE.HDRLoader().loadAsync('assets/sky/sky.hdr'), new THREE.TextureLoader().loadAsync('assets/sky/sky.webp')]);
-    hdr.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(this.r); this.env = pm.fromEquirectangular(hdr).texture; hdr.dispose(); pm.dispose();
+  async sky() {
+    const jpg = await new THREE.TextureLoader().loadAsync('assets/sky/sky.webp');
     jpg.colorSpace = THREE.SRGBColorSpace; jpg.generateMipmaps = false; jpg.minFilter = THREE.LinearFilter; jpg.wrapS = THREE.RepeatWrapping;
     this.domeM = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: jpg }, rot: { value: 0 }, k: { value: new THREE.Color(1, 1, 1) }, gain: { value: 1 }, uSunDir: U.sun, uSunCol: U.sunCol },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
@@ -80,8 +79,9 @@ export class Engine {
   /** настроение сцены */
   mood(scene, o) {
     const s = o.sun ?? [-0.62, 0.3, 0.55]; U.sun.value.set(...s).normalize(); U.sunCol.value.set(o.sunCol ?? '#ffb870').multiplyScalar(o.glow ?? 0.7);
-    this.sun.color.set(o.sunCol ?? '#ffc98f'); this.sun.intensity = o.sunI ?? 4.2; this.hemi.color.set(o.hemi?.[0] ?? '#a9c4ea'); this.hemi.groundColor.set(o.hemi?.[1] ?? '#6b5540'); this.hemi.intensity = o.hemi?.[2] ?? 0.35;
-    const az = Math.atan2(U.sun.value.z, U.sun.value.x), th = 0.66 - az; scene.environment = this.env; scene.environmentIntensity = o.env ?? 0.75; scene.environmentRotation.y = th;
+    this.sun.color.set(o.sunCol ?? '#ffc98f'); this.sun.intensity = o.sunI ?? 4.2; const e = o.env ?? 0.75, k = o.hemi?.[2] ?? 0.35; // свет неба: сверху и снизу свой цвет, измерен по фото неба. Отражений нет: для видеокарты это самое дорогое
+    for (const [c, hex, s] of [[this.hemi.color, o.hemi?.[0] ?? '#a9c4ea', [2.07, 2.6, 3.47]], [this.hemi.groundColor, o.hemi?.[1] ?? '#6b5540', [0.94, 1.15, 1.49]]]) { c.set(hex).multiplyScalar(k); c.r += s[0] * e; c.g += s[1] * e; c.b += s[2] * e; }
+    this.hemi.intensity = 1; this.neon = !!o.neon; this.bloom.enabled = this.neon; const az = Math.atan2(U.sun.value.z, U.sun.value.x);
     this.domeM.uniforms.rot.value = (0.66 - az) / (Math.PI * 2); this.domeM.uniforms.k.value.set(o.skyTint ?? '#fff'); this.domeM.uniforms.gain.value = o.skyGain ?? 1.15; if (o.sky !== false) scene.add(this.dome); else scene.background = new THREE.Color(o.bg ?? '#1a1c22');
     scene.fog = new THREE.Fog(o.fog ?? '#c9b79f', o.fogR?.[0] ?? 30, o.fogR?.[1] ?? 150); U.fogY.value = o.fogY ?? 0.09;
     this.span = o.span ?? 24; this.shadowAt = o.at ?? null; scene.add(this.sun, this.sun.target, this.hemi); this.exp = o.exp ?? 1; this.vig = o.vig ?? 0.34; this.tint = o.tint ?? [1.03, 1, 0.96]; this.scene = scene; this.wetPass(); this.fitShadow(true);
@@ -119,7 +119,7 @@ export class Engine {
     const w = 4, h = 4, rt = new THREE.WebGLRenderTarget(w, h, { ...(this.r.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : { type: THREE.HalfFloatType }), samples: [0, 4, 4][this.q] }); // 4 байта на точку вместо 8, если видеокарта умеет
     this.comp = new THREE.EffectComposer(this.r, rt); this.rp = new THREE.RenderPass(new THREE.Scene(), this.cam); this.comp.addPass(this.rp);
     this.ao = null;
-    this.bloom?.dispose(); this.bloom = new Glow(); this.comp.addPass(this.bloom);
+    this.bloom?.dispose(); this.bloom = new Glow(); this.bloom.enabled = !!this.neon; this.comp.addPass(this.bloom);
     this.fin = new THREE.ShaderPass(FINAL); this.comp.addPass(this.fin); this.size(); if (this.scene) this.wetPass();
   }
   wetPass() { // затенение в углах (GTAO) только на высоком качестве: на встроенной графике дорого

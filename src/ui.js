@@ -160,11 +160,13 @@ export function phase(m, fresh) {
   if (fresh || (m.phase !== 'intro' && HU.ph !== m.seed + m.phase)) over.replaceChildren(); if (modal.querySelector('.menuGames') && !hub) close();
   if (m.phase === 'intro' && fresh) { toasts.replaceChildren(); if (m.rd && m.rd.i > 1) over.replaceChildren(h('div.card.sm', h('h2', 'Раунд ' + m.rd.i))); else { play('bell'); over.replaceChildren(h('div.card', h('img', { src: shot(m.mode), alt: '', onerror: (e) => e.target.remove() }), h('div', m.cup && h('p.sub', `Кубок, игра ${m.cup.i + 1} из ${m.cup.list.length}`), h('h2', mode.name), rules(mode), seat && h('div.ready', btn('.blue', 'Понятно, играем' + (touch ? '' : ' (пробел)'), () => { s.cmd({ t: 'go' }); input.free = !mode.raw && !mode.flat; input.lock?.(); }), h('span'))))); over.firstChild.classList.add('rule'); readyRow(); } }
   if (HU.ph === m.seed + m.phase && !fresh) return; HU.ph = m.seed + m.phase; // повтор того же состояния: праздновать второй раз не надо
-  if (m.phase === 'play') { play('go'); big('Поехали!', 'go'); } if (m.phase === 'round') { toasts.replaceChildren(); const p = s.players.get(m.result?.[0]?.id); over.replaceChildren(h('div.card.sm', { style: { '--c': COLORS[p?.c ?? 0] } }, p && face(p.look, p.c), h('h2', (p?.look.name ?? '') + ' берёт раунд'))); play('lap'); }
+  if (m.phase === 'play') { input.lock?.(); play('go'); big('Поехали!', 'go'); } if (m.phase === 'round') { toasts.replaceChildren(); const p = s.players.get(m.result?.[0]?.id); over.replaceChildren(h('div.card.sm', { style: { '--c': COLORS[p?.c ?? 0] } }, p && face(p.look, p.c), h('h2', (p?.look.name ?? '') + ' берёт раунд'))); play('lap'); }
   if (m.phase === 'result') { toasts.replaceChildren(); results(m); } if (m.phase === 'final') { play('win'); final(m); }
 }
 const idle = () => (A.s.host ? 'Встаньте вместе у одного щита или выбери игру' : 'Встаньте вместе у одного щита, чтобы начать игру');
-export function big(t, c = '') { const e = h('div.shout' + (c && '.' + c), t); HU.big.replaceChildren(e); setTimeout(() => e.remove(), 950); }
+/** свои выбыли: говорим, за кем смотрит камера, и убираем кнопки */
+export function watch(name) { HU.touch.hidden = true; HU.tip.replaceChildren(h('b', 'Ты выбыл. Смотришь за: ' + name)); }
+export function big(t, c = '') { const e = h('div.shout' + (c ? '.' + c : t.length < 2 ? '.dig' : ''), t); HU.big.replaceChildren(e); setTimeout(() => e.remove(), 950); }
 export function outed(p, m) { if (!p) return; if (p.conn === A.s.me && !input.two) big('Выбыл', 'bad'); else if (m.how !== 'left') toast(p.look.name + ' выбывает'); }
 const GN = { 5: 'пять', 4: 'четыре', 3: 'три', 2: 'два' };
 function results(m) {

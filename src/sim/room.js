@@ -42,7 +42,7 @@ export class Room {
     this.players.delete(id);
     const g = this.g, q = g.ps.find((a) => a.id === id);
     if (q) {
-      if (this.mode !== hub) { if (q.alive) g.out(q, 'left'); q.gone = true; }
+      if (this.mode !== hub) { this.mode.drop?.(q); if (q.alive) g.out(q, 'left'); q.gone = true; } // ушёл с мячом в руках: мяч падает
       else { if (q.b) g.ph.w.removeRigidBody(q.b); g.ps = g.ps.filter((a) => a !== q); }
       g.live = g.ps.filter((a) => a.alive);
     }

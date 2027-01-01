@@ -33,7 +33,7 @@ class View {
     for (const p of s.players.values()) {
       const st0 = s.sample(p.id), mine = p.conn === s.me, st = mine ? s.own(p.id, st0) : st0, a = st || this.actors.has(p.id) ? this.actor(p) : null; if (!a) continue;
       if (!st) { if (!a.doll) a.root.visible = false; else a.update(dt); continue; } if (a.doll) continue; a.root.visible = true; a.update(dt, st, this.v.floor?.(st) ?? 0); if (a.label) { const d = Math.hypot(st.x - cam.pos.x, st.y - cam.pos.y, st.z - cam.pos.z); a.label.visible = !(mine && !this.mode.flat && !this.mode.cam.side) && d > 3.2; const k = clamp(d / 12, 0.42, 1.3); a.label.scale.set(2.1 * k, 0.46 * k, 1); } if (!this.mode.flat) list.push([p.id, st, mine]);
-      if (mine) { const L = look[p.slot], e = eyes[p.slot]; if (behind(this)) { if (!a.st || Math.hypot(a.st.x - st.x, a.st.z - st.z) > 4) { L.yaw = st.yaw + Math.PI; L.pitch = 0.34; e.fresh = true; } /* начало раунда: камера за спиной */ if (e.d < 1.15) a.root.visible = false; /* камера вплотную: не показываем затылок изнутри */ } me.push([p, st, a]); } a.st = st;
+      if (mine) { const L = look[p.slot], e = eyes[p.slot]; if (behind(this)) { if (!a.st || Math.hypot(a.st.x - st.x, a.st.z - st.z) > 4) { L.yaw = st.yaw + Math.PI; L.pitch = 0.34; e.fresh = true; } /* начало раунда: камера за спиной */ if (e.d < 0.8) a.root.visible = false; /* камера вплотную: не показываем затылок изнутри */ } me.push([p, st, a]); } a.st = st;
     }
     s.ghosts(list); this.me = me.sort((a, b) => a[0].slot - b[0].slot); s.syncParts(); this.v.update(dt, this); this.v.late?.(); this.fx.update(dt);
   }
@@ -64,11 +64,11 @@ const A = V(), B = V(), DIR = V(), eyes = [0, 1].map(() => ({ d: 5.6, up: 0, pos
 const behind = (v) => v.s.kind !== 'demo' && !v.s.phase.podium && !v.mode.flat && !v.mode.cam.chase && !v.mode.cam.side;
 /** сколько места от точки from по направлению dir: шар размером с камеру упирается в стены и потолок */
 let probe; const room4 = (ph, from, dir, want) => { probe ??= new R.Ball(0.24); const h = ph.w.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, dir, probe, 0, want, true, undefined, SEEN); return h ? h.time_of_impact : want; };
-/** ставит камеру A за спину точки B. Сзади тесно: поднимает её над головой, а не вжимает в стену */
+/** ставит камеру A за спину точки B. Сзади тесно: поднимает её над головой, под потолком опускает, но не вжимает в стену */
 function back(ph, e, dir0, want, dt, snap) {
-  const at = (up) => { const p = Math.min(1.42, dir0.pitch + up); return DIR.set(Math.sin(dir0.yaw) * Math.cos(p), Math.sin(p), Math.cos(dir0.yaw) * Math.cos(p)); };
-  let up = 0, best = room4(ph, B, at(0), want); for (let u = 0.25; best < SHORT && u <= 1.3; u += 0.25) { const d = room4(ph, B, at(u), want); if (d > best + 0.15) { best = d; up = u; } }
-  e.up = snap ? up : e.up + (up - e.up) * (1 - Math.exp(-dt * (up > e.up ? 11 : 3))); const d = room4(ph, B, at(e.up), want); e.d = snap || d < e.d ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * 5)); return A.copy(DIR).multiplyScalar(e.d).add(B);
+  const at = (up) => { const p = Math.max(-0.12, Math.min(1.42, dir0.pitch + up)); return DIR.set(Math.sin(dir0.yaw) * Math.cos(p), Math.sin(p), Math.cos(dir0.yaw) * Math.cos(p)); };
+  let up = 0, best = room4(ph, B, at(0), want); for (const u of [0.25, 0.5, 0.75, 1, 1.25, -0.3, -0.6]) { if (best >= SHORT) break; const d = room4(ph, B, at(u), want); if (d > best + 0.15) { best = d; up = u; } }
+  e.up = snap ? up : e.up + (up - e.up) * (1 - Math.exp(-dt * (Math.abs(up) > Math.abs(e.up) ? 11 : 3))); const d = room4(ph, B, at(e.up), want); e.d = snap || d < e.d ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * 5)); return A.copy(DIR).multiplyScalar(e.d).add(B);
 }
 /** чей взгляд: свой у каждого из двоих, наблюдатель смотрит первым */
 const eye = (f) => (f[3] ? 0 : f[0].slot);
@@ -77,13 +77,13 @@ function follow(v, f, asp, dt) {
   const st = f[1], i = eye(f), L = look[i], e = eyes[i], c = v.mode.cam, now = performance.now(), sp = Math.hypot(st.vx, st.vz);
   if (!input.two) { if (pressed('KeyQ')) L.yaw += dt * 2.4; if (pressed('KeyE')) L.yaw -= dt * 2.4; }
   if (f[3] || ((input.auto || input.two) && sp > 2 && now - L.moved > 1400)) { const d = wrap(st.yaw + Math.PI - L.yaw); if (f[3] || Math.abs(d) < 2.4) L.yaw += d * Math.min(1, dt * (f[3] ? 1.6 : 0.95)); } // телефон, экран пополам и наблюдатель: камера сама встаёт за спину
-  B.set(st.x, st.y + 0.75, st.z); back(v.ctx.ph, e, L, (c.dist ?? 5.6) * (asp < 1 ? 1.25 : 1), dt, cam.snap || e.fresh); const k = Math.min(1, e.d / 4) * Math.max(0, 1 - e.up * 1.2); B.x -= Math.sin(L.yaw) * 0.9 * k; B.z -= Math.cos(L.yaw) * 0.9 * k; B.y += 0.3 * k; return (asp < 1 ? 66 : 56) + e.up * 12;
+  B.set(st.x, st.y + 0.75, st.z); back(v.ctx.ph, e, L, (c.dist ?? 5.6) * (asp < 1 ? 1.25 : 1), dt, cam.snap || e.fresh); const k = Math.min(1, e.d / 4) * clamp(1 - e.up * 1.2, 0, 1); B.x -= Math.sin(L.yaw) * 0.9 * k; B.z -= Math.cos(L.yaw) * 0.9 * k; B.y += 0.3 * k; return (asp < 1 ? 66 : 56) + Math.max(0, e.up) * 12;
 }
 /** кого показываем: своих; если свои выбыли, полторы секунды место, где это случилось, потом живого игрока */
 function whom(v, me) {
   if (me.length || v.s.kind === 'demo') { v.last = me[0]; v.lost = 0; return me; } const now = performance.now(); v.lost ||= now;
   if (v.last && now - v.lost < 1500) return [[v.last[0], { ...v.last[1], vx: 0, vy: 0, vz: 0 }, v.last[2]]];
-  let p = v.s.players.get(v.watch), a = v.actors.get(v.watch); if (!p || !a?.st || !v.s.sample(v.watch)) { p = null; for (const q of v.s.players.values()) if (v.s.sample(q.id)) { p = q; break; } v.watch = p?.id; eyes[0].fresh = true; cam.mix = 0.6; a = p && v.actors.get(p.id); if (p) look[0].yaw = (a?.st?.yaw ?? 0) + Math.PI; }
+  let p = v.s.players.get(v.watch), a = v.actors.get(v.watch); if (!p || !a?.st || !v.s.sample(v.watch)) { p = null; for (const q of v.s.players.values()) if (v.s.sample(q.id)) { p = q; break; } v.watch = p?.id; if (p && v.last) ui.watch(p.look.name); eyes[0].fresh = true; cam.mix = 0.6; a = p && v.actors.get(p.id); if (p) look[0].yaw = (a?.st?.yaw ?? 0) + Math.PI; }
   return p && a?.st ? [[p, a.st, a, true]] : [];
 }
 function camera(dt) {

@@ -36,12 +36,13 @@ const lim = (v) => Math.min(1.25, Math.max(-0.12, v));
 export function bindView(el) {
   const act = new Map(), locked = () => document.pointerLockElement === el, side = (e) => (input.two && e.clientX > innerWidth / 2 ? 1 : 0);
   const spin = (i, dx, dy) => { const L = look[i]; L.yaw -= dx; L.pitch = lim(L.pitch + dy); L.moved = performance.now(); }, lock = () => { try { el.requestPointerLock?.()?.catch?.(() => {}); } catch { /* не дали спрятать курсор: камеру крутят с зажатой кнопкой */ } };
-  const end = (e) => { act.delete(e.pointerId); if (!act.size && locked() && !input.free) document.exitPointerLock(); }; drop = () => { act.clear(); if (locked()) document.exitPointerLock(); }; input.lock = () => { if (input.free && !touch && !input.two) lock(); }; input.unlock = () => { if (locked()) document.exitPointerLock(); };
+  const end = (e) => { act.delete(e.pointerId); if (!act.size && locked() && !input.free) document.exitPointerLock(); }; drop = () => { act.clear(); if (locked()) document.exitPointerLock(); }; input.lock = () => { if (input.free && !touch && !input.two && !input.block && !locked()) lock(); }; input.unlock = () => { if (locked()) document.exitPointerLock(); };
   el.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') { if (!input.block && !input.two) { if (e.button === 0) hit(0, 'k'); else if (e.button === 2 && locked()) hit(0, 's'); } if (input.free && !input.two) return locked() ? undefined : lock(); }
+    if (e.pointerType === 'mouse') { if (!input.block && !input.two) { if (e.button === 0) hit(0, 'k'); else if (e.button === 2 && input.free) hit(0, 's'); } if (input.free && !input.two) return locked() ? undefined : lock(); }
     act.set(e.pointerId, [e.clientX, e.clientY, 0, side(e)]); el.setPointerCapture(e.pointerId);
   });
   el.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && input.free && !input.two && !input.block && !locked()) return spin(0, e.movementX * 0.0034, e.movementY * 0.0026); // браузер не дал спрятать курсор: камера всё равно слушается мыши
     const a = act.get(e.pointerId); if (!a) return; if (e.pointerType === 'mouse' && !e.buttons) return end(e);
     if (locked()) return; const dx = e.clientX - a[0], dy = e.clientY - a[1]; a[0] = e.clientX; a[1] = e.clientY; if (act.size === 1) spin(a[3], dx * 0.0062, dy * 0.0045);
     if (e.pointerType === 'mouse' && (a[2] += Math.abs(dx) + Math.abs(dy)) > 5 && !a.ask) { a.ask = true; lock(); } // курсор прячется, поэтому край экрана не мешает
