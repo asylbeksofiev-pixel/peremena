@@ -20,7 +20,7 @@ class View {
   constructor(s) {
     this.s = s; const m = (this.mode = s.mode), W = VIEWS[m.id], scene = (this.scene = new THREE.Scene()), ph = s.world(); this.actors = new Map(); this.dolls = [];
     this.mood = typeof W.mood === 'function' ? W.mood(s.phase.seed) : W.mood; eng.mood(scene, this.mood); this.look = { exp: eng.exp, vig: eng.vig, tint: eng.tint, span: eng.span, at: eng.shadowAt }; this.fx = new Fx(scene, ph, eng);
-    this.ctx = { big: ui.big, motor, back: (yaw, pitch, want, dt, i = 0) => back(ph, eyes[i], { yaw: yaw + Math.PI + (performance.now() - look[i].moved < 1500 ? look[i].yaw : (look[i].yaw *= 0.9)), pitch }, want, dt, cam.snap || eyes[i].fresh), at: B, scene, eng, fx: this.fx, ph, s, mode: m, seed: s.phase.seed, objs: s.objs, podium: s.phase.podium, play, cam, actors: this.actors, info: (id) => s.players.get(id), color: (id) => COLORS[s.players.get(id)?.c ?? 0], colors: COLORS, idx: (id) => s.phase.ids.indexOf(id), mine: (id) => s.players.get(id)?.conn === s.me };
+    this.ctx = { big: ui.big, motor, back: (yaw, pitch, want, dt, i = 0) => back(ph, eyes[i], { yaw: yaw + Math.PI + (performance.now() - look[i].moved < 1500 ? look[i].yaw : (look[i].yaw *= 0.9)), pitch, car: true }, want, dt, cam.snap || eyes[i].fresh), at: B, scene, eng, fx: this.fx, ph, s, mode: m, seed: s.phase.seed, objs: s.objs, podium: s.phase.podium, play, cam, actors: this.actors, info: (id) => s.players.get(id), color: (id) => COLORS[s.players.get(id)?.c ?? 0], colors: COLORS, idx: (id) => s.phase.ids.indexOf(id), mine: (id) => s.players.get(id)?.conn === s.me };
     this.fog = [scene.fog.near, scene.fog.far]; this.v = W.build(this.ctx); for (const p of s.players.values()) this.actor(p); cam.intro = s.phase.phase === 'intro' ? 1 : 0; cam.snap = true; for (const e of eyes) e.fresh = true; tempo(m.id === 'hub' ? 92 : 122);
   }
   actor(p) {
@@ -56,19 +56,22 @@ function heat(scene) {
 }
 let due = 0; // через сколько кадров собирать сцену: сборка идёт почти секунду, поэтому сперва на экране появляется доска с правилами
 function show(s) { const old = view; view = null; old?.dispose(); if (s?.phase) { due = 2; if (document.hidden) make(); } }
-function make() { due = 0; view = new View(S); heat(view.scene); }
+function make() { due = 0; view = new View(S); pick?.light(); /* свет один на всех: пока выбирают себя, он в примерочной */ heat(view.scene); }
 
 // ---------- камера
-const A = V(), B = V(), DIR = V(), eyes = [0, 1].map(() => ({ d: 5.6, up: 0, pos: V(), look: V(), fresh: true })), SHORT = 3;
+const A = V(), B = V(), DIR = V(), eyes = [0, 1].map(() => ({ d: 5.6, up: 0, side: 0, pos: V(), look: V(), fresh: true })), SHORT = 3;
 /** пешком камера за спиной: только она поворачивает и вид, и направление ходьбы, поэтому они не могут разойтись */
 const behind = (v) => v.s.kind !== 'demo' && !v.s.phase.podium && !v.mode.flat && !v.mode.cam.chase && !v.mode.cam.side;
 /** сколько места от точки from по направлению dir: шар размером с камеру упирается в стены и потолок */
 let probe; const room4 = (ph, from, dir, want) => { probe ??= new R.Ball(0.24); const h = ph.w.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, dir, probe, 0, want, true, undefined, SEEN); return h ? h.time_of_impact : want; };
+/** куда отойти, если сзади тесно: [подъём, поворот]. Пешком только вверх, машина поперёк коридора: камера уходит вбок, иначе виден один потолок кабины */
+const WALK = [0.25, 0.5, 0.75, 1, 1.25, -0.3, -0.6].map((u) => [u, 0]), CAR = [[0.2, 0], [0.1, 0.6], [0.1, -0.6], [0.15, 1.1], [0.15, -1.1], [0.5, 0], [0.9, 0]];
 /** ставит камеру A за спину точки B. Сзади тесно: поднимает её над головой, под потолком опускает, но не вжимает в стену */
 function back(ph, e, dir0, want, dt, snap) {
-  const at = (up) => { const p = Math.max(-0.12, Math.min(1.42, dir0.pitch + up)); return DIR.set(Math.sin(dir0.yaw) * Math.cos(p), Math.sin(p), Math.cos(dir0.yaw) * Math.cos(p)); };
-  let up = 0, best = room4(ph, B, at(0), want); for (const u of [0.25, 0.5, 0.75, 1, 1.25, -0.3, -0.6]) { if (best >= SHORT) break; const d = room4(ph, B, at(u), want); if (d > best + 0.15) { best = d; up = u; } }
-  e.up = snap ? up : e.up + (up - e.up) * (1 - Math.exp(-dt * (Math.abs(up) > Math.abs(e.up) ? 11 : 3))); const d = room4(ph, B, at(e.up), want); e.d = snap || d < e.d ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * 5)); return A.copy(DIR).multiplyScalar(e.d).add(B);
+  const at = (up, side) => { const y = dir0.yaw + side, p = Math.max(-0.12, Math.min(1.42, dir0.pitch + up)); return DIR.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); };
+  let up = 0, side = 0, best = room4(ph, B, at(0, 0), want); for (const [u, w] of dir0.car ? CAR : WALK) { if (best >= SHORT) break; const d = room4(ph, B, at(u, w), want); if (d > best + 0.15) { best = d; up = u; side = w; } }
+  e.side = snap ? side : e.side + (side - e.side) * (1 - Math.exp(-dt * 4));
+  e.up = snap ? up : e.up + (up - e.up) * (1 - Math.exp(-dt * (Math.abs(up) > Math.abs(e.up) ? 11 : 3))); const d = room4(ph, B, at(e.up, e.side), want); e.d = snap || d < e.d ? d : e.d + (d - e.d) * (1 - Math.exp(-dt * 5)); return A.copy(DIR).multiplyScalar(e.d).add(B);
 }
 /** чей взгляд: свой у каждого из двоих, наблюдатель смотрит первым */
 const eye = (f) => (f[3] ? 0 : f[0].slot);
